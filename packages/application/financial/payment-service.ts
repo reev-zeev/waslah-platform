@@ -48,19 +48,42 @@ export interface PaymentRepository {
     gateway: string;
     status: string;
     description: string;
+    subscriptionId?: string;
+    invoiceId?: string;
   }): Promise<{ id: string }>;
   getPaymentRecord(idempotencyKey: string): Promise<{ id: string; status: string } | null>;
   updatePaymentStatus(recordId: string, status: string, paymentId?: string): Promise<void>;
-  onPaymentSucceeded(event: PaymentEvent): Promise<void>;
+  onPaymentSucceeded(event: PaymentEvent): Promise<{
+    purpose: string;
+    payerId: string;
+    subscriptionId?: string;
+    invoiceId?: string;
+  } | null>;
   onPaymentFailed(event: PaymentEvent): Promise<void>;
 }
 
+export interface PaymentSuccessHook {
+  (event: PaymentEvent, record: {
+    purpose: string;
+    payerId: string;
+    subscriptionId?: string;
+    invoiceId?: string;
+  }): Promise<void>;
+}
+
 export class PaymentService {
+  private successHooks: PaymentSuccessHook[] = [];
+
   constructor(
     private repo: PaymentRepository,
     private walletService: WalletService,
     private registry: PaymentGatewayRegistry
   ) {}
+
+  /** Register a callback fired on successful payment (e.g. activate subscription) */
+  onPaymentSuccess(hook: PaymentSuccessHook): void {
+    this.successHooks.push(hook);
+  }
 
   /** Initiate a payment via the selected gateway */
   async initiatePayment(request: PaymentRequest): Promise<Result<PaymentResult>> {
@@ -82,6 +105,8 @@ export class PaymentService {
       gateway: request.gateway,
       status: "pending",
       description: request.description,
+      subscriptionId: request.subscriptionId,
+      invoiceId: request.invoiceId,
     });
 
     try {
@@ -135,7 +160,13 @@ export class PaymentService {
 
     switch (event.status) {
       case "succeeded":
-        await this.repo.onPaymentSucceeded(event);
+        const record = await this.repo.onPaymentSucceeded(event);
+        if (record) {
+          for (const hook of this.successHooks) {
+            try { await hook(event, record); }
+            catch (error) { console.error("[PaymentService] success hook failed:", error); }
+          }
+        }
         break;
       case "failed":
         await this.repo.onPaymentFailed(event);

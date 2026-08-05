@@ -12,6 +12,7 @@
 import { WalletService, type WalletRepository } from "@waslah/application/financial/wallet-service.js";
 import { PaymentService, type PaymentRepository } from "@waslah/application/financial/payment-service.js";
 import { InvoiceService, type InvoiceRepository } from "@waslah/application/financial/invoice-service.js";
+import { SubscriptionService, type SubscriptionRepo } from "@waslah/application/financial/subscription-service.js";
 import { paymentGatewayRegistry } from "@waslah/infrastructure/payment/index.js";
 import { StripeGateway } from "@waslah/infrastructure/payment/stripe.js";
 import { MadaGateway, SadadGateway } from "@waslah/infrastructure/payment/mada.js";
@@ -25,7 +26,7 @@ import type { PaymentEvent } from "@waslah/infrastructure/payment/gateway.js";
 // ============================================================
 
 export class SupabaseFinancialRepository
-  implements WalletRepository, PaymentRepository, InvoiceRepository
+  implements WalletRepository, PaymentRepository, InvoiceRepository, SubscriptionRepo
 {
   private db = getAdminClient();
 
@@ -172,6 +173,8 @@ export class SupabaseFinancialRepository
     gateway: string;
     status: string;
     description: string;
+    subscriptionId?: string;
+    invoiceId?: string;
   }) {
     const { data, error } = await this.db
       .from("payment_records")
@@ -185,6 +188,8 @@ export class SupabaseFinancialRepository
         gateway: record.gateway,
         status: record.status,
         description: record.description,
+        subscription_id: record.subscriptionId,
+        invoice_id: record.invoiceId,
       })
       .select("id")
       .single();
@@ -236,10 +241,10 @@ export class SupabaseFinancialRepository
     // Fetch record to determine wallet credit target
     const { data } = await this.db
       .from("payment_records")
-      .select("payer_id, payer_type, purpose, amount")
+      .select("payer_id, payer_type, purpose, amount, subscription_id, invoice_id")
       .eq("id", recordId)
       .single();
-    if (!data) return;
+    if (!data) return null;
 
     // For wallet top-up: credit the payer's wallet
     if (data.purpose === "wallet_topup") {
@@ -259,7 +264,13 @@ export class SupabaseFinancialRepository
       }
     }
 
-    // subscription / invoice handled by SubscriptionService in follow-up
+    // Return record data so success hooks (e.g. activate subscription) can run
+    return {
+      purpose: data.purpose,
+      payerId: data.payer_id,
+      subscriptionId: data.subscription_id ?? undefined,
+      invoiceId: data.invoice_id ?? undefined,
+    };
   }
 
   async onPaymentFailed(event: PaymentEvent) {
@@ -371,6 +382,140 @@ export class SupabaseFinancialRepository
   async expireSubscription(id: string) {
     await this.db.from("subscriptions").update({ status: "expired" }).eq("id", id);
   }
+
+  // ---- SubscriptionRepo ----
+
+  async createSubscription(data: {
+    subscriberId: string;
+    subscriberType: string;
+    plan: string;
+    priceSar: number;
+    billingCycle: string;
+    autoRenew: boolean;
+    trialEndsAt?: Date;
+  }) {
+    const { data: row, error } = await this.db
+      .from("subscriptions")
+      .insert({
+        owner_id: data.subscriberId,
+        owner_type: data.subscriberType,
+        plan: data.plan,
+        price_sar: data.priceSar,
+        billing_cycle: data.billingCycle,
+        auto_renew: data.autoRenew,
+        status: "pending",
+        starts_at: new Date().toISOString(),
+        ends_at: data.trialEndsAt?.toISOString() ?? new Date().toISOString(),
+        trial_ends_at: data.trialEndsAt?.toISOString(),
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(`createSubscription failed: ${error.message}`);
+    return { id: row.id };
+  }
+
+  async getSubscription(id: string) {
+    const { data } = await this.db
+      .from("subscriptions")
+      .select("id, owner_id, owner_type, plan, price_sar, billing_cycle, status, auto_renew, trial_ends_at, ends_at")
+      .eq("id", id)
+      .maybeSingle();
+    if (!data) return null;
+    return {
+      id: data.id,
+      subscriberId: data.owner_id,
+      subscriberType: data.owner_type,
+      plan: data.plan,
+      priceSar: data.price_sar,
+      billingCycle: data.billing_cycle,
+      status: data.status,
+      autoRenew: data.auto_renew,
+      trialEndsAt: data.trial_ends_at ? new Date(data.trial_ends_at) : undefined,
+      endsAt: new Date(data.ends_at),
+    };
+  }
+
+  async getActiveBySubscriber(subscriberId: string, subscriberType: string) {
+    const { data } = await this.db
+      .from("subscriptions")
+      .select("id, plan, price_sar, ends_at, status")
+      .eq("owner_id", subscriberId)
+      .eq("owner_type", subscriberType)
+      .eq("status", "active")
+      .order("ends_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!data) return null;
+    return {
+      id: data.id,
+      plan: data.plan,
+      priceSar: data.price_sar,
+      endsAt: new Date(data.ends_at),
+      status: data.status,
+    };
+  }
+
+  async getExpiring(from: Date, to: Date, limit = 200) {
+    const { data } = await this.db
+      .from("subscriptions")
+      .select("id, owner_id, owner_type, plan, price_sar, auto_renew, ends_at")
+      .eq("status", "active")
+      .gte("ends_at", from.toISOString())
+      .lte("ends_at", to.toISOString())
+      .limit(limit);
+    return (data ?? []).map((s: any) => ({
+      id: s.id,
+      subscriberId: s.owner_id,
+      subscriberType: s.owner_type,
+      plan: s.plan,
+      priceSar: s.price_sar,
+      autoRenew: s.auto_renew,
+      endsAt: new Date(s.ends_at),
+    }));
+  }
+
+  async getSavedPaymentMethod(subscriberId: string) {
+    const { data } = await this.db
+      .from("payment_records")
+      .select("gateway")
+      .eq("payer_id", subscriberId)
+      .eq("status", "succeeded")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!data) return null;
+    return { gateway: data.gateway, paymentMethodId: "" };
+  }
+
+  async activate(id: string, endsAt: Date) {
+    await this.db
+      .from("subscriptions")
+      .update({ status: "active", ends_at: endsAt.toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", id);
+  }
+
+  async renew(id: string, newEndsAt: Date) {
+    await this.db
+      .from("subscriptions")
+      .update({ status: "active", ends_at: newEndsAt.toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", id);
+  }
+
+  async cancel(id: string) {
+    await this.db.from("subscriptions").update({ status: "cancelled", auto_renew: false, updated_at: new Date().toISOString() }).eq("id", id);
+  }
+
+  async expire(id: string) {
+    await this.db.from("subscriptions").update({ status: "expired", updated_at: new Date().toISOString() }).eq("id", id);
+  }
+
+  async updatePlan(id: string, plan: string, priceSar: number) {
+    await this.db.from("subscriptions").update({ plan, price_sar: priceSar, updated_at: new Date().toISOString() }).eq("id", id);
+  }
+
+  async updateAutoRenew(id: string, autoRenew: boolean) {
+    await this.db.from("subscriptions").update({ auto_renew: autoRenew, updated_at: new Date().toISOString() }).eq("id", id);
+  }
 }
 
 // ============================================================
@@ -412,8 +557,24 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
   const walletService = new WalletService(repo);
   const paymentService = new PaymentService(repo, walletService, paymentGatewayRegistry);
   const invoiceService = new InvoiceService(repo);
+  const subscriptionService = new SubscriptionService(repo, invoiceService, paymentService);
 
-  return { repo, walletService, paymentService, invoiceService, registry: paymentGatewayRegistry };
+  // Wire webhook → subscription activation for subscription payments
+  paymentService.onPaymentSuccess(async (event, record) => {
+    if (record.purpose === "subscription" && record.subscriptionId) {
+      const res = await subscriptionService.onPaymentSucceeded({
+        subscriptionId: record.subscriptionId,
+        invoiceId: record.invoiceId ?? "",
+        gateway: event.gateway,
+        paymentId: event.paymentId,
+      });
+      if (!res.ok) {
+        console.error("[financial] subscription activation failed:", res.error.message);
+      }
+    }
+  });
+
+  return { repo, walletService, paymentService, invoiceService, subscriptionService, registry: paymentGatewayRegistry };
 }
 
 export type FinancialSystem = ReturnType<typeof buildFinancialSystem>;

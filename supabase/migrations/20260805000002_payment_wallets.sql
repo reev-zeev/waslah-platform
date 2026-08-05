@@ -149,6 +149,8 @@ CREATE TABLE IF NOT EXISTS payment_records (
     gateway TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
     description TEXT,
+    subscription_id UUID,
+    invoice_id UUID,
     metadata JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

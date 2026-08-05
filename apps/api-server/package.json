@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "dev:worker": "bun run --watch src/workers/dispatch-worker.ts",
+    "dev:billing": "bun run --watch src/workers/billing-worker.ts",
     "build": "bun build src/index.ts --outdir dist",
     "start": "bun run dist/index.js",
-    "start:worker": "bun run src/workers/dispatch-worker.ts"
+    "start:worker": "bun run src/workers/dispatch-worker.ts",
+    "start:billing": "bun run src/workers/billing-worker.ts"
   },
   "dependencies": {
     "@waslah/infrastructure": "workspace:*",

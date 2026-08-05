@@ -11,3 +11,6 @@ export type { PaymentRequest, PaymentResult, PaymentPurpose, PaymentRepository }
 
 export { InvoiceService, VAT_RATE } from "./invoice-service.js";
 export type { InvoiceRepository } from "./invoice-service.js";
+
+export { SubscriptionService, cycleMonths, planMonthlyPrice } from "./subscription-service.js";
+export type { SubscriptionRepo, SubscriberType, BillingCycle } from "./subscription-service.js";

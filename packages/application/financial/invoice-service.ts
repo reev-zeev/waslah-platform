@@ -101,4 +101,13 @@ export class InvoiceService {
     if (!invoice) return failure("invoice_not_found", "الفاتورة غير موجودة");
     return success(invoice);
   }
+
+  /** Mark an invoice as paid (called after payment webhook) */
+  async markInvoicePaid(id: string, gateway: string, reference: string): Promise<Result<{ marked: boolean }>> {
+    const invoice = await this.repo.getInvoice(id);
+    if (!invoice) return failure("invoice_not_found", "الفاتورة غير موجودة");
+    if (invoice.status === "paid") return success({ marked: true });
+    await this.repo.markPaid(id, gateway, reference);
+    return success({ marked: true });
+  }
 }
