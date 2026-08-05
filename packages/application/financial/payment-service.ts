@@ -4,11 +4,11 @@
  * + الفوترة الإلكترونية + معالجة الـ Webhooks
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 import {
   PaymentGatewayRegistry,
   type PaymentEvent,
-} from "../../packages/infrastructure/payment/gateway.js";
+} from "@waslah/infrastructure/payment/gateway.js";
 import { WalletService } from "./wallet-service.js";
 
 export type PaymentPurpose = "subscription" | "wallet_topup" | "invoice" | "ride_payment";

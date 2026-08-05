@@ -3,7 +3,7 @@
  * الفوترة الإلكترونية المطابقة لضريبة القيمة المضافة + التجديد التلقائي
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 import { Invoice } from "@waslah/domain/financial/index.js";
 
 export const VAT_RATE = 0.15; // ضريبة القيمة المضافة السعودية 15%

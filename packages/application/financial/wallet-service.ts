@@ -3,7 +3,7 @@
  * إدارة الأرصدة، الإيداعات، السحوبات، والتسويات
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 
 export interface WalletRepository {
   getWallet(ownerId: string, ownerType: string): Promise<{ id: string; balance: number; pendingBalance: number; frozen: boolean } | null>;
