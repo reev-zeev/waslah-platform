@@ -4,6 +4,7 @@
  */
 
 import { BotWebhookServer } from "./shared/webhook-server.js";
+import { BotsFinancialAdapter, type BotsFinancials } from "./shared/bots-financials.js";
 import { RiderBot } from "./rider/bot.js";
 import { DriverBot } from "./driver/bot.js";
 import { MerchantBot } from "./merchant/bot.js";
@@ -26,8 +27,9 @@ export interface BotConfig {
   handler: (update: any) => Promise<void>;
 }
 
-export function createBotRegistry(hmacSecret: string, adminIds: number[]) {
+export function createBotRegistry(hmacSecret: string, adminIds: number[], financials?: BotsFinancials) {
   const server = new BotWebhookServer(hmacSecret);
+  const fin = financials ? new BotsFinancialAdapter(financials) : null;
 
   // 1. 🤖 بوت العميل (Rider Bot)
   const riderBot = new RiderBot(process.env.TELEGRAM_RIDER_BOT_TOKEN || "");
@@ -36,15 +38,15 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[]) {
   });
 
   // 2. 🤖 بوت السائق (Driver Bot)
-  const driverBot = new DriverBot(process.env.TELEGRAM_DRIVER_BOT_TOKEN || "");
+  const driverBot = new DriverBot(process.env.TELEGRAM_DRIVER_BOT_TOKEN || "", "", fin ?? undefined);
   server.registerBot("driver", process.env.TELEGRAM_DRIVER_BOT_TOKEN || "", async (update) => {
-    // Handle driver updates
+    await driverBot.handleUpdate(update);
   });
 
   // 3. 🤖 بوت التاجر (Merchant Bot)
-  const merchantBot = new MerchantBot(process.env.TELEGRAM_MERCHANT_BOT_TOKEN || "");
+  const merchantBot = new MerchantBot(process.env.TELEGRAM_MERCHANT_BOT_TOKEN || "", fin ?? undefined);
   server.registerBot("merchant", process.env.TELEGRAM_MERCHANT_BOT_TOKEN || "", async (update) => {
-    // Handle merchant updates
+    await merchantBot.handleUpdate(update);
   });
 
   // 4. 🤖 بوت المؤسسة (Enterprise Bot)
