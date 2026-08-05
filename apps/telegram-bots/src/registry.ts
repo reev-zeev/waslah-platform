@@ -50,15 +50,15 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
   });
 
   // 4. 🤖 بوت المؤسسة (Enterprise Bot)
-  const enterpriseBot = new EnterpriseBot(process.env.TELEGRAM_ENTERPRISE_BOT_TOKEN || "");
+  const enterpriseBot = new EnterpriseBot(process.env.TELEGRAM_ENTERPRISE_BOT_TOKEN || "", fin ?? undefined);
   server.registerBot("enterprise", process.env.TELEGRAM_ENTERPRISE_BOT_TOKEN || "", async (update) => {
-    // Handle enterprise updates
+    await enterpriseBot.handleUpdate(update);
   });
 
   // 5. 🤖 بوت الأسطول (Fleet Bot)
-  const fleetBot = new FleetBot(process.env.TELEGRAM_FLEET_BOT_TOKEN || "");
+  const fleetBot = new FleetBot(process.env.TELEGRAM_FLEET_BOT_TOKEN || "", fin ?? undefined);
   server.registerBot("fleet", process.env.TELEGRAM_FLEET_BOT_TOKEN || "", async (update) => {
-    // Handle fleet updates
+    await fleetBot.handleUpdate(update);
   });
 
   // 6. 🤖 بوت الإدارة العليا (Admin Bot)
@@ -104,9 +104,9 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
   });
 
   // 13. 🤖 بوت الشحن (Shipping Bot)
-  const shippingBot = new ShippingBot(process.env.TELEGRAM_SHIPPING_BOT_TOKEN || "");
+  const shippingBot = new ShippingBot(process.env.TELEGRAM_SHIPPING_BOT_TOKEN || "", fin ?? undefined);
   server.registerBot("shipping", process.env.TELEGRAM_SHIPPING_BOT_TOKEN || "", async (update) => {
-    // Handle shipping updates
+    await shippingBot.handleUpdate(update);
   });
 
   // 14. 🤖 بوت السوق المفتوح (Marketplace Bot)
