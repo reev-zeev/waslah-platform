@@ -10,6 +10,7 @@ import {
   type PaymentEvent,
 } from "@waslah/infrastructure/payment/gateway.js";
 import { WalletService } from "./wallet-service.js";
+import { WebhookGuard, DoubleChargeGuard } from "./payment-safety.js";
 
 export type PaymentPurpose = "subscription" | "wallet_topup" | "invoice" | "ride_payment";
 
@@ -77,7 +78,9 @@ export class PaymentService {
   constructor(
     private repo: PaymentRepository,
     private walletService: WalletService,
-    private registry: PaymentGatewayRegistry
+    private registry: PaymentGatewayRegistry,
+    private webhookGuard?: WebhookGuard,
+    private doubleChargeGuard?: DoubleChargeGuard
   ) {}
 
   /** Register a callback fired on successful payment (e.g. activate subscription) */
@@ -91,6 +94,14 @@ export class PaymentService {
     const existing = await this.repo.getPaymentRecord(request.idempotencyKey);
     if (existing) {
       return failure("duplicate_payment", "هذه العملية تمت معالجتها مسبقاً", { recordId: existing.id });
+    }
+
+    // Double-charge guard: claim an atomic lock on this reference (if enabled)
+    if (this.doubleChargeGuard) {
+      const claimed = await this.doubleChargeGuard.claim(request.idempotencyKey);
+      if (!claimed.ok) {
+        return failure("charge_in_progress", "عملية دفع قيد التنفيذ لهذا المرجع", { lockId: claimed.error.details?.lockId });
+      }
     }
 
     const gateway = this.registry.get(request.gateway as any);
@@ -110,7 +121,7 @@ export class PaymentService {
     });
 
     try {
-      const result = await gateway.createPayment({
+      const res = await gateway.createPayment({
         amount: Math.round(request.amount * 100), // SAR → halalas
         currency: request.currency ?? "SAR",
         description: request.description,
@@ -127,19 +138,20 @@ export class PaymentService {
         },
       });
 
-      await this.repo.updatePaymentStatus(record.id, "processing", result.paymentId);
+      await this.repo.updatePaymentStatus(record.id, "processing", res.paymentId);
 
       return success({
         transactionId: record.id,
-        gateway: result.gateway,
-        paymentId: result.paymentId,
-        clientSecret: result.clientSecret,
-        approvalUrl: result.approvalUrl,
-        status: result.status,
+        gateway: res.gateway,
+        paymentId: res.paymentId,
+        clientSecret: res.clientSecret,
+        approvalUrl: res.approvalUrl,
+        status: res.status,
       });
     } catch (error) {
       console.error("[PaymentService] initiate failed:", error);
       await this.repo.updatePaymentStatus(record.id, "failed");
+      if (this.doubleChargeGuard) await this.doubleChargeGuard.release(request.idempotencyKey);
       return failure("gateway_error", "تعذر بدء الدفع، حاول مرة أخرى");
     }
   }
@@ -158,6 +170,22 @@ export class PaymentService {
       return success({ handled: false });
     }
 
+    // Webhook guard: block replays & duplicates before any side effect
+    if (this.webhookGuard) {
+      const decision = await this.webhookGuard.preprocess({
+        gateway: gatewayName,
+        eventType: event.eventType,
+        paymentId: event.paymentId,
+        status: event.status,
+        raw: payload,
+      });
+      if (!decision.ok) return failure(decision.error.code, decision.error.message);
+      if (!decision.value.shouldProcess) {
+        // Replay — acknowledge without side effects (idempotent to the gateway)
+        return success({ handled: true, replayed: true });
+      }
+    }
+
     switch (event.status) {
       case "succeeded":
         const record = await this.repo.onPaymentSucceeded(event);
@@ -166,6 +194,10 @@ export class PaymentService {
             try { await hook(event, record); }
             catch (error) { console.error("[PaymentService] success hook failed:", error); }
           }
+        }
+        // Release double-charge lock (payment settled)
+        if (this.doubleChargeGuard && event.metadata?.idempotencyKey) {
+          await this.doubleChargeGuard.release(String(event.metadata.idempotencyKey));
         }
         break;
       case "failed":

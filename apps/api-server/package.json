@@ -10,7 +10,8 @@
     "build": "bun build src/index.ts --outdir dist",
     "start": "bun run dist/index.js",
     "start:worker": "bun run src/workers/dispatch-worker.ts",
-    "start:billing": "bun run src/workers/billing-worker.ts"
+    "start:billing": "bun run src/workers/billing-worker.ts",
+    "start:payment-retry": "bun run src/workers/payment-retry-worker.ts"
   },
   "dependencies": {
     "@waslah/infrastructure": "workspace:*",

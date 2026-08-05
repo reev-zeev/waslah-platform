@@ -13,6 +13,12 @@ import { WalletService, type WalletRepository } from "@waslah/application/financ
 import { PaymentService, type PaymentRepository } from "@waslah/application/financial/payment-service.js";
 import { InvoiceService, type InvoiceRepository } from "@waslah/application/financial/invoice-service.js";
 import { SubscriptionService, type SubscriptionRepo } from "@waslah/application/financial/subscription-service.js";
+import {
+  WebhookGuard, RetryEngine, DoubleChargeGuard,
+  type WebhookGuardRepo, type RetryRepo, type DoubleChargeRepo,
+  type WebhookReceipt,
+  DEFAULT_RETRY_POLICY,
+} from "@waslah/application/financial/payment-safety.js";
 import { paymentGatewayRegistry } from "@waslah/infrastructure/payment/index.js";
 import { StripeGateway } from "@waslah/infrastructure/payment/stripe.js";
 import { MadaGateway, SadadGateway } from "@waslah/infrastructure/payment/mada.js";
@@ -26,7 +32,8 @@ import type { PaymentEvent } from "@waslah/infrastructure/payment/gateway.js";
 // ============================================================
 
 export class SupabaseFinancialRepository
-  implements WalletRepository, PaymentRepository, InvoiceRepository, SubscriptionRepo
+  implements WalletRepository, PaymentRepository, InvoiceRepository, SubscriptionRepo,
+    WebhookGuardRepo, RetryRepo, DoubleChargeRepo
 {
   private db = getAdminClient();
 
@@ -516,6 +523,143 @@ export class SupabaseFinancialRepository
   async updateAutoRenew(id: string, autoRenew: boolean) {
     await this.db.from("subscriptions").update({ auto_renew: autoRenew, updated_at: new Date().toISOString() }).eq("id", id);
   }
+
+  // ============================================================
+  // ---- Webhook Guard Repository (منع إعادة التشغيل والازدواج) ----
+  // ============================================================
+
+  async recordWebhookReceipt(receipt: WebhookReceipt) {
+    const { data, error } = await this.db.rpc("record_webhook_receipt", {
+      _event_id: receipt.eventId,
+      _gateway: receipt.gateway,
+      _event_type: receipt.eventType,
+      _payment_id: receipt.paymentId,
+      _status: receipt.status,
+      _hash: receipt.hash,
+    });
+    if (error) {
+      console.error("[safety-repo] record_webhook_receipt error:", error.message);
+      return { isDuplicate: true, id: "" };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return { isDuplicate: row?.is_duplicate ?? false, id: row?.id ?? "" };
+  }
+
+  async isReplayed(hash: string) {
+    const { data } = await this.db.rpc("is_webhook_replayed", { _hash: hash });
+    return data ?? false;
+  }
+
+  async recordIgnored(reason: string, eventId: string, gateway: string) {
+    await this.db.rpc("log_ignored_webhook", { _reason: reason, _event_id: eventId, _gateway: gateway });
+  }
+
+  // (الاسم الآخر recordRejected المستخدم في الحارس)
+  async recordRejected(reason: string, eventId: string, gateway: string) {
+    await this.recordIgnored(reason, eventId, gateway);
+  }
+
+  // ============================================================
+  // ---- Double-Charge Guard Repository (منع التحصيل المزدوج) ----
+  // ============================================================
+
+  async acquireChargeLock(key: string) {
+    const { data, error } = await this.db.rpc("acquire_charge_lock", {
+      _idempotency_key: key,
+      _payment_record_id: null,
+      _ttl_seconds: 300,
+    });
+    if (error) {
+      console.error("[safety-repo] acquire_charge_lock error:", error.message);
+      return { acquired: false };
+    }
+    const r = Array.isArray(data) ? data[0] : data;
+    if (!r?.acquired) {
+      return { acquired: false, existing: { idempotencyKey: key, paymentRecordId: r?.existing_record_id, status: r?.existing_status, lockedAt: new Date(), expiresAt: new Date() } };
+    }
+    return { acquired: true, existing: { idempotencyKey: key, paymentRecordId: key, status: "claimed", lockedAt: new Date(), expiresAt: new Date() } };
+  }
+
+  async releaseChargeLock(key: string) {
+    await this.db.rpc("release_charge_lock", { _idempotency_key: key });
+  }
+
+  async markSettled(key: string, paymentId: string) {
+    await this.db.rpc("mark_charge_settled", { _idempotency_key: key, _payment_id: paymentId });
+  }
+
+  async isSettled(key: string) {
+    const { data } = await this.db.rpc("is_charge_settled", { _idempotency_key: key });
+    return data ?? false;
+  }
+
+  // ============================================================
+  // ---- Retry Repository (إعادة المحاولة) ----
+  // ============================================================
+
+  async createAttempt(record: {
+    paymentRecordId: string; attemptNumber: number; status: string; errorCode?: string; nextRetryAt?: Date; idempotencyKey: string;
+  }) {
+    const { data, error } = await this.db.from("payment_attempts").insert({
+      payment_record_id: record.paymentRecordId,
+      attempt_number: record.attemptNumber,
+      status: record.status,
+      error_code: record.errorCode,
+      idempotency_key: record.idempotencyKey,
+      next_retry_at: record.nextRetryAt?.toISOString(),
+    }).select("id").single();
+    if (error) throw new Error(`createAttempt failed: ${error.message}`);
+    return { id: data.id };
+  }
+
+  async countAttempts(paymentRecordId: string) {
+    const { count } = await this.db.from("payment_attempts").select("id", { count: "exact", head: true }).eq("payment_record_id", paymentRecordId);
+    return count ?? 0;
+  }
+
+  async getDueRetries(now: Date, limit = 50) {
+    // اربط payment_attempts بـ payment_records للحصول على بيانات الدفع لإعادة المحاولة
+    const { data } = await this.db
+      .from("payment_attempts")
+      .select(`
+        id,
+        payment_record_id,
+        attempt_number,
+        idempotency_key,
+        payment_record:payment_records(gateway, amount, purpose)
+      `)
+      .lte("next_retry_at", now.toISOString())
+      .is("completed_at", null)
+      .order("next_retry_at", { ascending: true })
+      .limit(limit);
+    return (data ?? []).filter((a: any) => a.payment_record).map((a: any) => ({
+      paymentRecordId: a.payment_record_id,
+      attemptNumber: a.attempt_number,
+      idempotencyKey: a.idempotency_key,
+      gateway: a.payment_record.gateway,
+      amount: a.payment_record.amount,
+      purpose: a.payment_record.purpose,
+    }));
+  }
+
+  async claimForRetry(paymentRecordId: string, attemptNumber: number) {
+    // Atomic claim: only if the attempt is still due and uncompleted
+    const { data } = await this.db
+      .from("payment_attempts")
+      .update({ next_retry_at: new Date(Date.now() + 3600_000).toISOString(), error_code: "claimed" })
+      .eq("payment_record_id", paymentRecordId)
+      .eq("attempt_number", attemptNumber)
+      .eq("completed_at", null)
+      .select("id");
+    return (data?.length ?? 0) > 0;
+  }
+
+  async markAttemptCompleted(paymentRecordId: string, attemptNumber: number) {
+    await this.db.from("payment_attempts")
+      .update({ completed_at: new Date().toISOString(), next_retry_at: null })
+      .eq("payment_record_id", paymentRecordId)
+      .eq("attempt_number", attemptNumber);
+  }
 }
 
 // ============================================================
@@ -555,7 +699,18 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
   }
 
   const walletService = new WalletService(repo);
-  const paymentService = new PaymentService(repo, walletService, paymentGatewayRegistry);
+
+  // ---- Payment safety layer (طبقة الحماية) ----
+  const webhookGuard = new WebhookGuard(repo);
+  const retryEngine = new RetryEngine(repo, {
+    ...DEFAULT_RETRY_POLICY,
+    maxAttempts: Number(process.env.PAYMENT_RETRY_MAX ?? DEFAULT_RETRY_POLICY.maxAttempts),
+    baseDelayMs: Number(process.env.PAYMENT_RETRY_BASE_MS ?? DEFAULT_RETRY_POLICY.baseDelayMs),
+    maxDelayMs: Number(process.env.PAYMENT_RETRY_MAX_MS ?? DEFAULT_RETRY_POLICY.maxDelayMs),
+  });
+  const doubleChargeGuard = new DoubleChargeGuard(repo);
+
+  const paymentService = new PaymentService(repo, walletService, paymentGatewayRegistry, webhookGuard, doubleChargeGuard);
   const invoiceService = new InvoiceService(repo);
   const subscriptionService = new SubscriptionService(repo, invoiceService, paymentService);
 
@@ -574,7 +729,56 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
     }
   });
 
-  return { repo, walletService, paymentService, invoiceService, subscriptionService, registry: paymentGatewayRegistry };
+  /** معالجة إعادة المحاولات المستحقة للدفع */
+  async function processDueRetries(limit = 50) {
+    const due = await repo.getDueRetries(new Date(), limit);
+    let processed = 0;
+    for (const item of due) {
+      // قفل ذرّي لمنع التزامن بين العمال
+      const claimed = await repo.claimForRetry(item.paymentRecordId, item.attemptNumber);
+      if (!claimed) continue;
+
+      try {
+        // استرداد البوابة وإعادة المحاولة بنفس المرجعية
+        const gateway = paymentGatewayRegistry.get(item.gateway as any);
+        const result = await gateway.createPayment({
+          amount: Math.round(item.amount * 100),
+          currency: "SAR",
+          description: "إعادة محاولة دفع",
+          idempotencyKey: item.idempotencyKey,
+        });
+
+        if (result.status === "succeeded") {
+          await repo.markAttemptCompleted(item.paymentRecordId, item.attemptNumber);
+          await repo.updatePaymentStatus(item.paymentRecordId, "succeeded", result.paymentId);
+          processed++;
+        } else if (result.status === "requires_action") {
+          // حاجة لتفعيل المستخدم — أوقف إعادة المحاولة التلقائية
+          await repo.markAttemptCompleted(item.paymentRecordId, item.attemptNumber);
+        } else {
+          // جدول المحاولة القادمة بتراجع أسّي
+          const next = retryEngine.planNext("processing", item.attemptNumber);
+          if (next.ok && next.value !== "give_up") {
+            const nextAt = new Date(Date.now() + next.value.delayMs);
+            await repo.createAttempt({
+              paymentRecordId: item.paymentRecordId,
+              attemptNumber: next.value.nextAttempt,
+              status: "pending",
+              nextRetryAt: nextAt,
+              idempotencyKey: item.idempotencyKey,
+            });
+          }
+          await repo.markAttemptCompleted(item.paymentRecordId, item.attemptNumber);
+        }
+      } catch (error) {
+        console.error("[retry] attempt failed:", error);
+        await repo.markAttemptCompleted(item.paymentRecordId, item.attemptNumber);
+      }
+    }
+    return { due: due.length, processed };
+  }
+
+  return { repo, walletService, paymentService, invoiceService, subscriptionService, webhookGuard, retryEngine, doubleChargeGuard, processDueRetries, registry: paymentGatewayRegistry };
 }
 
 export type FinancialSystem = ReturnType<typeof buildFinancialSystem>;
