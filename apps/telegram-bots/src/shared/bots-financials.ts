@@ -13,16 +13,30 @@ import type { WalletService } from "@waslah/application/financial/wallet-service
 import type { SubscriptionService, SubscriberType, BillingCycle } from "@waslah/application/financial/subscription-service.js";
 import type { InvoiceService } from "@waslah/application/financial/invoice-service.js";
 import type { SubscriptionPlan } from "@waslah/domain/subscription/index.js";
+import type { PaymentService } from "@waslah/application/financial/payment-service.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 
 export interface BotsFinancials {
   walletService: WalletService;
   subscriptionService: SubscriptionService;
   invoiceService: InvoiceService;
+  paymentService?: PaymentService;
 }
+
+export type RidePaymentMethod = "cash" | "wallet" | "card" | "stcpay";
 
 export interface WalletBalance {
   balance: number;
   pendingBalance: number;
+}
+
+export interface RidePaymentResult {
+  method: RidePaymentMethod;
+  charged: boolean;
+  pending: boolean;
+  transactionId?: string;
+  approvalUrl?: string;
+  message: string;
 }
 
 
@@ -101,5 +115,86 @@ export class BotsFinancialAdapter {
   /** توليد كشف حساب/فاتورة */
   async getInvoice(id: string) {
     return this.system.invoiceService.getInvoice(id);
+  }
+
+  /**
+   * دفع فوري للرحلة عند الطلب.
+   * - cash: لا رسوم (يُدفع للسائق مباشرة)
+   * - wallet: خصم من محفظة العميل
+   * - card/stcpay: بدء دفع عبر البوابة (قد يتطلب تأكيد/رابط)
+   */
+  async payRide(params: {
+    riderId: string;
+    amount: number;
+    method: RidePaymentMethod;
+    rideId?: string;
+    idempotencyKey: string;
+  }): Promise<Result<RidePaymentResult>> {
+    if (params.amount <= 0) {
+      return failure("invalid_amount", "مبلغ غير صالح");
+    }
+
+    // 1) نقداً — لا دفع مسبق، يُسدد عند الوصول
+    if (params.method === "cash") {
+      return success({
+        method: "cash",
+        charged: false,
+        pending: false,
+        message: "سيتم الدفع نقداً عند الوصول.",
+      });
+    }
+
+    // 2) من المحفظة — خصم فوري ذرّي
+    if (params.method === "wallet") {
+      const res = await this.system.walletService.debit({
+        ownerId: params.riderId,
+        ownerType: "rider",
+        amount: params.amount,
+        idempotencyKey: params.idempotencyKey,
+        description: `دفع رحلة ${params.rideId ?? ""}`,
+      });
+      if (!res.ok) {
+        return failure(res.error.code, res.error.message, res.error.details);
+      }
+      return success({
+        method: "wallet",
+        charged: true,
+        pending: false,
+        transactionId: res.value.walletId,
+        message: `تم خصم ${params.amount} ر.س من محفظتك. الرصيد المتبقي: ${res.value.balance} ر.س`,
+      });
+    }
+
+    // 3) بطاقة / STC Pay — بدء دفع عبر البوابة
+    const paymentService = this.system.paymentService;
+    if (!paymentService) {
+      return failure("payment_unavailable", "الدفع الإلكتروني غير متاح حالياً");
+    }
+
+    const gateway = params.method === "stcpay" ? "stcpay" : "mada";
+    const res = await paymentService.initiatePayment({
+      purpose: "ride_payment",
+      payerId: params.riderId,
+      payerType: "rider",
+      amount: params.amount,
+      currency: "SAR",
+      description: `دفع رحلة ${params.rideId ?? ""}`,
+      gateway,
+      idempotencyKey: params.idempotencyKey,
+    });
+    if (!res.ok) {
+      return failure(res.error.code, res.error.message, res.error.details);
+    }
+
+    return success({
+      method: params.method,
+      charged: res.value.status === "succeeded",
+      pending: res.value.status === "requires_action" || res.value.status === "pending",
+      transactionId: res.value.transactionId,
+      approvalUrl: res.value.approvalUrl,
+      message: res.value.status === "succeeded"
+        ? `تم دفع ${params.amount} ر.س بنجاح.`
+        : "يُطلب منك إتمام الدفع عبر الرابط.",
+    });
   }
 }

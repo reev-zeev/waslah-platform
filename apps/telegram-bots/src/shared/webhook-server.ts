@@ -15,7 +15,7 @@ interface BotConfig {
 }
 
 export function startWebhookServer(config: BotConfig) {
-  const riderBot = new RiderBot(config.riderToken, config.apiUrl);
+  const riderBot = new RiderBot(config.riderToken, config.apiUrl, config.financials);
   const driverBot = new DriverBot(config.driverToken, config.apiUrl, config.financials);
 
   // In production, this would be an HTTP server (e.g., Express or Hono)

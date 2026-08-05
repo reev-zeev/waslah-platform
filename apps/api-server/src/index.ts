@@ -1,28 +1,56 @@
 /**
- * وُصلة — API Server
- * خادم API الرئيسي للمنصة
+ * وُصلة — API Server (الإقلاع المركزي)
+ * Composition Root يربط كل المكوّنات: Supabase + الخدمات المالية + بوتات تيليجرام
  */
+
+import { initializeSupabase } from "@waslah/infrastructure/supabase/client.js";
+import { buildFinancialSystem } from "./lib/financial-container.js";
+import type { BotsFinancials } from "../../telegram-bots/src/shared/bots-financials.js";
 
 console.log("🚀 وُصلة API Server starting...");
 
-// In production, this would be a Hono/Express server with:
-// - POST /api/webhook/rider — Rider bot webhook
-// - POST /api/webhook/driver — Driver bot webhook
-// - POST /api/webhook/merchant — Merchant bot webhook
-// - GET  /api/health — Health check
-// - POST /api/rides — Create ride
-// - POST /api/rides/:id/accept — Accept ride offer
-// - POST /api/rides/:id/cancel — Cancel ride
-// - GET  /api/drivers/nearby — Find nearby drivers
-// - POST /api/subscriptions — Manage subscriptions
-// - POST /api/payments/webhook — Payment gateway webhooks
-// - GET  /api/admin/* — Admin API endpoints
+/**
+ * تهيئة النظام بالكامل:
+ * 1. Supabase (مفتاح الخدمة)
+ * 2. النظام المالي (محافظ + دفع + اشتراكات)
+ * 3. ربط الخدمات المالية بالبوتات (عبر BotsFinancials)
+ */
+export function bootstrapFinancials(): BotsFinancials {
+  initializeSupabase(
+    process.env.SUPABASE_URL ?? "",
+    process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
+    process.env.SUPABASE_ANON_KEY ?? ""
+  );
 
-console.log("✅ API Server ready.");
+  const financial = buildFinancialSystem({});
 
-// Export for the main entry point
+  return {
+    walletService: financial.walletService,
+    subscriptionService: financial.subscriptionService,
+    invoiceService: financial.invoiceService,
+    paymentService: financial.paymentService,
+  };
+}
+
+/**
+ * بدء الخادم: يهيّئ الخدمات المالية ويعلن الجاهزية.
+ * في الإنتاج تُمرَّر BotsFinancials إلى createBotRegistry هنا.
+ */
+export function start(): void {
+  const financials = bootstrapFinancials();
+  console.log("✅ Financial system ready:", {
+    wallet: !!financials.walletService,
+    payment: !!financials.paymentService,
+    subscription: !!financials.subscriptionService,
+  });
+  console.log("✅ API Server ready.");
+}
+
 export const server = {
-  start: () => {
-    console.log("Server would start here");
-  },
+  start: () => start(),
 };
+
+// عند التشغيل المباشر: بدء الخادم
+if (import.meta.main) {
+  start();
+}

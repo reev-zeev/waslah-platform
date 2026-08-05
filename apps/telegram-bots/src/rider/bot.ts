@@ -1,18 +1,20 @@
 /**
  * وُصلة — Rider Bot
- * بوت العميل لطلب المشاوير والتوصيل
+ * بوت العميل لطلب المشاوير والتوصيل + الدفع الفوري
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard, removeKeyboard } from "@waslah/infrastructure/telegram";
-import { success, failure, type Result } from "@waslah/shared/result";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
+import { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class RiderBot {
   private bot: TelegramBot;
   private apiUrl: string;
+  private financials?: BotsFinancialAdapter;
 
-  constructor(token: string, apiUrl: string) {
+  constructor(token: string, apiUrl: string, financials?: BotsFinancialAdapter) {
     this.bot = new TelegramBot(token);
     this.apiUrl = apiUrl;
+    this.financials = financials;
   }
 
   async handleUpdate(update: any): Promise<void> {
@@ -29,12 +31,23 @@ export class RiderBot {
 
       if (data === "new_ride") {
         await this.showRequestMenu(chatId);
+      } else if (data.startsWith("service:")) {
+        await this.choosePaymentMethod(chatId, data.slice(8));
+      } else if (data.startsWith("pay_method:")) {
+        await this.handlePaymentMethod(chatId, telegramId, data.slice(11));
+      } else if (data.startsWith("confirm:")) {
+        const [service, method, fare] = data.slice(8).split("|");
+        await this.completeBooking(chatId, telegramId, service, method, Number(fare));
       } else if (data.startsWith("cancel:")) {
         const rideId = data.slice(7);
         await this.cancelRide(chatId, telegramId, rideId);
       } else if (data.startsWith("sos:")) {
         const rideId = data.slice(4);
         await this.triggerSOS(chatId, rideId);
+      } else if (data === "wallet_topup") {
+        await this.handleWalletTopUp(chatId, telegramId);
+      } else if (data.startsWith("wallet_topup:")) {
+        await this.handleWalletTopUpGateway(chatId, telegramId, data.slice(13));
       }
       return;
     }
@@ -54,13 +67,16 @@ export class RiderBot {
       await this.requestLocation(chatId);
     } else if (text === "ℹ️ المساعدة") {
       await this.showHelp(chatId);
+    } else if (text === "💰 محفظتي") {
+      await this.showWalletMenu(chatId, telegramId);
     }
   }
 
   private async showWelcome(chatId: number, telegramId: number): Promise<void> {
     const kb = replyKeyboard([
       ["🚖 طلب مشوار"],
-      ["📜 رحلاتي", "🛟 الدعم الفني"],
+      ["📜 رحلاتي", "💰 محفظتي"],
+      ["🛟 الدعم الفني"],
     ]);
 
     await this.bot.sendMessage({
@@ -82,6 +98,184 @@ export class RiderBot {
       text: "🚀 <b>ما نوع الخدمة؟</b>",
       replyMarkup: kb,
     });
+  }
+
+  // ============================================================
+  // اختيار طريقة الدفع الفوري
+  // ============================================================
+
+  private async choosePaymentMethod(chatId: number, service: string): Promise<void> {
+    const kb = inlineKeyboard([
+      [{ text: "💵 نقداً", callbackData: `pay_method:${service}|cash` }],
+      [{ text: "💰 من محفظتي", callbackData: `pay_method:${service}|wallet` }],
+      [{ text: "💳 بطاقة (مدى)", callbackData: `pay_method:${service}|card` }],
+      [{ text: "📱 STC Pay", callbackData: `pay_method:${service}|stcpay` }],
+      [{ text: "🔙 رجوع", callbackData: "new_ride" }],
+    ]);
+
+    await this.bot.sendMessage({
+      chatId,
+      text: `💳 <b>طريقة الدفع</b>\n\nالخدمة: ${service === "ride" ? "🚗 مشوار" : "📦 توصيل"}\n\nاختر طريقة الدفع:`,
+      replyMarkup: kb,
+    });
+  }
+
+  private async handlePaymentMethod(chatId: number, telegramId: number, data: string): Promise<void> {
+    const [service, method] = data.split("|");
+    // في الإنتاج: تقدير الأجرة ثم إنشاء الرحلة هنا
+    const estimatedFare = service === "ride" ? 25 : 18;
+
+    // إذا اختار الدفع من المحفظة، أتحقق من الرصيد أولاً
+    if (method === "wallet" && this.financials) {
+      const bal = await this.financials.getBalance(String(telegramId), "rider");
+      if (bal && bal.balance < estimatedFare) {
+        const kb = inlineKeyboard([
+          [{ text: "➕ شحن المحفظة", callbackData: "wallet_topup" }],
+        ]);
+        await this.bot.sendMessage({
+          chatId,
+          text: `❌ <b>الرصيد غير كافٍ</b>\n\nأجرة الرحلة التقديرية: ${estimatedFare} ر.س\nرصيدك الحالي: ${bal.balance} ر.س\n\nيرجى شحن محفظتك أو اختيار طريقة دفع أخرى.`,
+          replyMarkup: kb,
+        });
+        return;
+      }
+    }
+
+    // تأكيد الطلب مع الدفع
+    await this.confirmRide(chatId, telegramId, service, method, estimatedFare);
+  }
+
+  private async confirmRide(chatId: number, telegramId: number, service: string, method: string, fare: number): Promise<void> {
+    const kb = inlineKeyboard([
+      [{ text: "✅ تأكيد الطلب", callbackData: `confirm:${service}|${method}|${fare}` }],
+      [{ text: "🔙 تغيير طريقة الدفع", callbackData: "service:ride" }],
+    ]);
+
+    await this.bot.sendMessage({
+      chatId,
+      text: `📋 <b>تأكيد الرحلة</b>\n\n${service === "ride" ? "🚗" : "📦"} ${service === "ride" ? "مشوار" : "توصيل"}\n💰 الأجرة التقديرية: <b>${fare} ر.س</b>\n💳 الدفع: <b>${this.methodLabel(method)}</b>\n\nإرسال موقعك والوجهة لتأكيد الطلب.`,
+      replyMarkup: kb,
+    });
+  }
+
+  /** عند تأكيد الطلب: الدفع الفوري */
+  private async completeBooking(chatId: number, telegramId: number, service: string, method: string, fare: number): Promise<void> {
+    if (!this.financials) {
+      await this.bot.sendMessage({
+        chatId,
+        text: `✅ <b>تم إرسال طلبك!</b>\n\nبحثاً عن السائق الأقرب إليك...\n\n💵 الدفع: ${this.methodLabel(method)}\n💰 الأجرة: ${fare} ر.س`,
+      });
+      return;
+    }
+
+    const pay = await this.financials.payRide({
+      riderId: String(telegramId),
+      amount: fare,
+      method: method as any,
+      idempotencyKey: `ride_${telegramId}_${Date.now()}`,
+    });
+
+    if (!pay.ok) {
+      await this.bot.sendMessage({
+        chatId,
+        text: `❌ <b>تعذر إتمام الدفع</b>\n\n${pay.error.message}\n\nيمكنك إعادة المحاولة أو اختيار الدفع النقدي.`,
+        replyMarkup: inlineKeyboard([
+          [{ text: "💵 الدفع نقداً", callbackData: "service:ride" }],
+        ]),
+      });
+      return;
+    }
+
+    let text = `🏁 <b>تم تأكيد طلبك!</b>\n\n`;
+    if (service === "ride") text += `🚗 مشوار\n`;
+    else text += `📦 توصيل\n`;
+    text += `💳 الدفع: ${this.methodLabel(method)}\n💰 المبلغ: ${fare} ر.س\n\n`;
+
+    if (pay.value.approvalUrl) {
+      const kb = inlineKeyboard([
+        [{ text: "🔗 إتمام الدفع", url: pay.value.approvalUrl }],
+        [{ text: "🏠 القائمة", callbackData: "back_main" }],
+      ]);
+      await this.bot.sendMessage({
+        chatId,
+        text: `${text}<i>أكمل الدفع عبر الرابط أدناه لتأكيد الرحلة.</i>`,
+        replyMarkup: kb,
+      });
+      return;
+    }
+
+    text += `📦 في انتظار تعيين السائق...`;
+    await this.bot.sendMessage({ chatId, text });
+  }
+
+  // ============================================================
+  // المحفظة
+  // ============================================================
+
+  private async showWalletMenu(chatId: number, telegramId: number): Promise<void> {
+    if (!this.financials) {
+      await this.bot.sendMessage({ chatId, text: "💰 المحفظة غير متاحة حالياً." });
+      return;
+    }
+    const bal = await this.financials.getBalance(String(telegramId), "rider");
+    const kb = inlineKeyboard([
+      [{ text: "➕ شحن المحفظة", callbackData: "wallet_topup" }],
+      [{ text: "📜 كشف المعاملات", callbackData: "wallet_statement" }],
+    ]);
+    await this.bot.sendMessage({
+      chatId,
+      text: `💰 <b>محفظتي</b>\n\n💵 الرصيد: <b>${bal?.balance ?? 0} ر.س</b>\n⏳ معلق: ${bal?.pendingBalance ?? 0} ر.س`,
+      replyMarkup: kb,
+    });
+  }
+
+  private async handleWalletTopUp(chatId: number, telegramId: number): Promise<void> {
+    const kb = inlineKeyboard([
+      [{ text: "💳 مدى / بطاقة", callbackData: "wallet_topup:mada" }],
+      [{ text: "📱 STC Pay", callbackData: "wallet_topup:stcpay" }],
+      [{ text: "🌍 Stripe", callbackData: "wallet_topup:stripe" }],
+    ]);
+    await this.bot.sendMessage({
+      chatId,
+      text: "➕ <b>شحن المحفظة</b>\n\nاختر بوابة الدفع:",
+      replyMarkup: kb,
+    });
+  }
+
+  private async handleWalletTopUpGateway(chatId: number, telegramId: number, gateway: string): Promise<void> {
+    if (!this.financials) {
+      await this.bot.sendMessage({ chatId, text: "💰 المحفظة غير متاحة حالياً." });
+      return;
+    }
+    const res = await this.financials.topUp({
+      ownerId: String(telegramId),
+      ownerType: "rider",
+      amount: 100,
+      gateway,
+      idempotencyKey: `rider_topup_${telegramId}_${Date.now()}`,
+    });
+    if (!res.ok) {
+      await this.bot.sendMessage({ chatId, text: `❌ فشل الشحن: ${res.error.message}` });
+      return;
+    }
+    await this.bot.sendMessage({
+      chatId,
+      text: `✅ تم شحن 100 ر.س إلى محفظتك عبر <b>${gateway}</b>.\n💰 رصيدك الآن: <b>${res.value.balance} ر.س</b>`,
+    });
+  }
+
+  // ============================================================
+  // أدوات مساعدة
+  // ============================================================
+
+  private methodLabel(method: string): string {
+    switch (method) {
+      case "cash": return "💵 نقداً";
+      case "wallet": return "💰 محفظة";
+      case "card": return "💳 بطاقة (مدى)";
+      case "stcpay": return "📱 STC Pay";
+      default: return method;
+    }
   }
 
   private async showMyRides(chatId: number, telegramId: number): Promise<void> {

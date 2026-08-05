@@ -32,9 +32,9 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
   const fin = financials ? new BotsFinancialAdapter(financials) : null;
 
   // 1. 🤖 بوت العميل (Rider Bot)
-  const riderBot = new RiderBot(process.env.TELEGRAM_RIDER_BOT_TOKEN || "");
+  const riderBot = new RiderBot(process.env.TELEGRAM_RIDER_BOT_TOKEN || "", "", fin ?? undefined);
   server.registerBot("rider", process.env.TELEGRAM_RIDER_BOT_TOKEN || "", async (update) => {
-    // Handle rider updates
+    await riderBot.handleUpdate(update);
   });
 
   // 2. 🤖 بوت السائق (Driver Bot)
