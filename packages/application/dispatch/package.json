@@ -1,0 +1,17 @@
+{
+  "name": "@waslah/application-dispatch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./ai-dispatch": "./ai-dispatch.ts",
+    "./batched-matching": "./batched-matching.ts",
+    "./dispatch-sweep": "./dispatch-sweep.ts"
+  },
+  "dependencies": {
+    "@waslah/shared": "workspace:*",
+    "@waslah/infrastructure": "workspace:*"
+  }
+}
