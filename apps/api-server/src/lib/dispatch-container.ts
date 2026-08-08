@@ -150,14 +150,16 @@ export class SupabaseDispatchRepository implements AIDispatchRepository, SweepRe
       .eq("id", offerId)
       .maybeSingle();
     if (!data) return null;
+    const driver = Array.isArray(data.driver) ? data.driver[0] : data.driver;
+    const ride = Array.isArray(data.ride) ? data.ride[0] : data.ride;
     return {
-      driverTelegramId: data.driver?.telegram_id,
-      driverStatus: data.driver?.status,
-      driverAvailability: data.driver?.availability,
-      rideStatus: data.ride?.status,
-      pickupLabel: data.ride?.pickup_label,
-      dropoffLabel: data.ride?.dropoff_label,
-      suggestedFare: data.ride?.suggested_fare,
+      driverTelegramId: driver?.telegram_id,
+      driverStatus: driver?.status,
+      driverAvailability: driver?.availability,
+      rideStatus: ride?.status,
+      pickupLabel: ride?.pickup_label,
+      dropoffLabel: ride?.dropoff_label,
+      suggestedFare: ride?.suggested_fare,
     };
   }
 

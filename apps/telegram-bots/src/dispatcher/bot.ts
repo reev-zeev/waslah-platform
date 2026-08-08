@@ -3,7 +3,7 @@
  * لموظفي التوزيع: توزيع يدوي أو شبه آلي للطلبات عند الحاجة
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class DispatcherBot {
   private bot: TelegramBot;

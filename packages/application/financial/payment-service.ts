@@ -35,7 +35,7 @@ export interface PaymentResult {
   paymentId: string;
   clientSecret?: string;
   approvalUrl?: string;
-  status: "pending" | "requires_action" | "succeeded";
+  status: "pending" | "requires_action" | "succeeded" | "failed";
 }
 
 export interface PaymentRepository {

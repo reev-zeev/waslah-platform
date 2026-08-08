@@ -13,9 +13,10 @@ console.log("🚀 وُصلة API Server starting...");
  * تهيئة النظام بالكامل:
  * 1. Supabase (مفتاح الخدمة)
  * 2. النظام المالي (محافظ + دفع + اشتراكات)
- * 3. ربط الخدمات المالية بالبوتات (عبر BotsFinancials)
+ * 3. تحميل أسعار الاشتراكات من platform_settings (لا أرقام في الكود)
+ * 4. ربط الخدمات المالية بالبوتات (عبر BotsFinancials)
  */
-export function bootstrapFinancials(): BotsFinancials {
+export async function bootstrapFinancials(): Promise<BotsFinancials> {
   initializeSupabase(
     process.env.SUPABASE_URL ?? "",
     process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
@@ -24,11 +25,15 @@ export function bootstrapFinancials(): BotsFinancials {
 
   const financial = buildFinancialSystem({});
 
+  // تحميل أسعار الاشتراكات من platform_settings (لا أرقام في الكود)
+  await financial.loadSubscriptionPrices();
+
   return {
     walletService: financial.walletService,
     subscriptionService: financial.subscriptionService,
     invoiceService: financial.invoiceService,
     paymentService: financial.paymentService,
+    reportingService: financial.reportingService,
   };
 }
 
@@ -36,8 +41,8 @@ export function bootstrapFinancials(): BotsFinancials {
  * بدء الخادم: يهيّئ الخدمات المالية ويعلن الجاهزية.
  * في الإنتاج تُمرَّر BotsFinancials إلى createBotRegistry هنا.
  */
-export function start(): void {
-  const financials = bootstrapFinancials();
+export async function start(): Promise<void> {
+  const financials = await bootstrapFinancials();
   console.log("✅ Financial system ready:", {
     wallet: !!financials.walletService,
     payment: !!financials.paymentService,
@@ -47,10 +52,10 @@ export function start(): void {
 }
 
 export const server = {
-  start: () => start(),
+  start: () => void start(),
 };
 
 // عند التشغيل المباشر: بدء الخادم
 if (import.meta.main) {
-  start();
+  void start();
 }

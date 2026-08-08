@@ -13,6 +13,9 @@ import { WalletService, type WalletRepository } from "@waslah/application/financ
 import { PaymentService, type PaymentRepository } from "@waslah/application/financial/payment-service.js";
 import { InvoiceService, type InvoiceRepository } from "@waslah/application/financial/invoice-service.js";
 import { SubscriptionService, type SubscriptionRepo } from "@waslah/application/financial/subscription-service.js";
+import { setPlanPrice } from "@waslah/domain/subscription/index.js";
+import { SettingsService, type SettingsRepository } from "@waslah/application/settings/index.js";
+import { ReportingService, type ReportingRepository } from "@waslah/application/financial/reporting-service.js";
 import {
   WebhookGuard, RetryEngine, DoubleChargeGuard,
   type WebhookGuardRepo, type RetryRepo, type DoubleChargeRepo,
@@ -33,7 +36,7 @@ import type { PaymentEvent } from "@waslah/infrastructure/payment/gateway.js";
 
 export class SupabaseFinancialRepository
   implements WalletRepository, PaymentRepository, InvoiceRepository, SubscriptionRepo,
-    WebhookGuardRepo, RetryRepo, DoubleChargeRepo
+    WebhookGuardRepo, RetryRepo, DoubleChargeRepo, SettingsRepository, ReportingRepository
 {
   private db = getAdminClient();
 
@@ -73,6 +76,7 @@ export class SupabaseFinancialRepository
       if (existing) return { id: existing.id };
       throw new Error(`createWallet failed: ${error.message}`);
     }
+    if (!data) throw new Error("createWallet returned no row");
     return { id: data.id };
   }
 
@@ -236,7 +240,7 @@ export class SupabaseFinancialRepository
 
     if (!recordId) {
       console.warn("[payment] succeeded webhook without recordId:", event.paymentId);
-      return;
+      return null;
     }
 
     // Update record status
@@ -360,22 +364,6 @@ export class SupabaseFinancialRepository
       payerType: i.payer_type,
       total: i.total,
     }));
-  }
-
-  async getSubscription(id: string) {
-    const { data } = await this.db
-      .from("subscriptions")
-      .select("id, plan, price_sar, auto_renew, ends_at")
-      .eq("id", id)
-      .maybeSingle();
-    if (!data) return null;
-    return {
-      id: data.id,
-      plan: data.plan,
-      priceSar: data.price_sar,
-      autoRenew: data.auto_renew,
-      endsAt: new Date(data.ends_at),
-    };
   }
 
   async renewSubscription(id: string, months: number) {
@@ -525,7 +513,155 @@ export class SupabaseFinancialRepository
   }
 
   // ============================================================
-  // ---- Webhook Guard Repository (منع إعادة التشغيل والازدواج) ----
+  // ---- Settings Repository (الإعدادات من DB) ----
+  // ============================================================
+
+  async getSetting(key: string) {
+    const { data } = await this.db.from("platform_settings").select("key, value, value_type").eq("key", key).maybeSingle();
+    if (!data) return null;
+    return { key: data.key, value: data.value, value_type: data.value_type };
+  }
+
+  async setSetting(key: string, value: string, valueType = "string", by?: string) {
+    await this.db.from("platform_settings").upsert({
+      key,
+      value,
+      value_type: valueType,
+      updated_at: new Date().toISOString(),
+      updated_by: by,
+    });
+  }
+
+  async getAllSettings() {
+    const { data } = await this.db.from("platform_settings").select("key, value, value_type");
+    return (data ?? []).map((s: any) => ({ key: s.key, value: s.value, value_type: s.value_type }));
+  }
+
+  // ============================================================
+  // ---- Reporting Repository (تقارير المدفوعات والاشتراكات) ----
+  // ============================================================
+
+  async getPaymentSummary(opts?: { from?: Date; to?: Date }) {
+    let query = this.db
+      .from("payment_records")
+      .select("status, amount, gateway");
+    if (opts?.from) query = query.gte("created_at", opts.from.toISOString());
+    if (opts?.to) query = query.lte("created_at", opts.to.toISOString());
+    const { data } = await query;
+    const rows = data ?? [];
+
+    const countBy = (s: string) => rows.filter((r: any) => r.status === s).length;
+    const sumBy = (s: string) => rows.filter((r: any) => r.status === s).reduce((a: number, r: any) => a + (r.amount ?? 0), 0);
+
+    const byGatewayMap = new Map<string, { gateway: string; count: number; amount: number }>();
+    for (const r of rows) {
+      const g = (r as any).gateway ?? "unknown";
+      const cur = byGatewayMap.get(g) ?? { gateway: g, count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += (r as any).amount ?? 0;
+      byGatewayMap.set(g, cur);
+    }
+
+    return {
+      total: rows.length,
+      succeeded: countBy("succeeded"),
+      pending: countBy("pending") + countBy("processing"),
+      failed: countBy("failed"),
+      refunded: countBy("refunded"),
+      amountSucceeded: sumBy("succeeded"),
+      amountPending: sumBy("pending") + sumBy("processing"),
+      byGateway: Array.from(byGatewayMap.values()),
+    };
+  }
+
+  async getRecentPayments(limit = 10, status?: string) {
+    let query = this.db
+      .from("payment_records")
+      .select("id, payer_id, payer_type, purpose, amount, currency, gateway, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (status) query = query.eq("status", status);
+    const { data } = await query;
+    return (data ?? []).map((r: any) => ({
+      id: r.id,
+      payerId: r.payer_id,
+      payerType: r.payer_type,
+      purpose: r.purpose,
+      amount: r.amount,
+      currency: r.currency,
+      gateway: r.gateway,
+      status: r.status,
+      createdAt: new Date(r.created_at),
+    }));
+  }
+
+  async getSubscriptionStats() {
+    const { data } = await this.db.from("subscriptions").select("status, plan, price_sar");
+    const rows = data ?? [];
+    const countBy = (s: string) => rows.filter((r: any) => r.status === s).length;
+    const active = rows.filter((r: any) => r.status === "active");
+    const mrr = active.reduce((a: number, r: any) => a + (r.price_sar ?? 0), 0);
+
+    const byPlanMap = new Map<string, { plan: string; count: number; amount: number }>();
+    for (const r of active) {
+      const p = r.plan || "unknown";
+      const cur = byPlanMap.get(p) ?? { plan: p, count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += r.price_sar ?? 0;
+      byPlanMap.set(p, cur);
+    }
+
+    return {
+      active: countBy("active"),
+      trial: countBy("trial"),
+      pending: countBy("pending"),
+      expired: countBy("expired"),
+      cancelled: countBy("cancelled"),
+      mrr,
+      byPlan: Array.from(byPlanMap.values()),
+    };
+  }
+
+  async getActiveSubscribers(limit = 10) {
+    const { data } = await this.db
+      .from("subscriptions")
+      .select("id, owner_id, owner_type, plan, price_sar, billing_cycle, ends_at")
+      .eq("status", "active")
+      .order("ends_at", { ascending: true })
+      .limit(limit);
+    return (data ?? []).map((r: any) => ({
+      id: r.id,
+      ownerId: r.owner_id,
+      ownerType: r.owner_type,
+      plan: r.plan,
+      priceSar: r.price_sar,
+      billingCycle: r.billing_cycle,
+      endsAt: new Date(r.ends_at),
+    }));
+  }
+
+  async getRevenueByPurpose(opts?: { from?: Date; to?: Date }) {
+    let query = this.db
+      .from("payment_records")
+      .select("purpose, amount, status");
+    if (opts?.from) query = query.gte("created_at", opts.from.toISOString());
+    if (opts?.to) query = query.lte("created_at", opts.to.toISOString());
+    const { data } = await query;
+    const rows = data ?? [];
+    const map = new Map<string, { purpose: string; count: number; amount: number }>();
+    for (const r of rows) {
+      if ((r as any).status !== "succeeded") continue;
+      const p = (r as any).purpose || "other";
+      const cur = map.get(p) ?? { purpose: p, count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += (r as any).amount ?? 0;
+      map.set(p, cur);
+    }
+    return Array.from(map.values());
+  }
+
+  // ============================================================
+  // ---- Webhook Guard Repository (منع إعادة الاستبدال والازدواج) ----
   // ============================================================
 
   async recordWebhookReceipt(receipt: WebhookReceipt) {
@@ -778,7 +914,35 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
     return { due: due.length, processed };
   }
 
-  return { repo, walletService, paymentService, invoiceService, subscriptionService, webhookGuard, retryEngine, doubleChargeGuard, processDueRetries, registry: paymentGatewayRegistry };
+  // ---- Settings: تحميل الأسعار من DB عند الإقلاع (لا أرقام في الكود) ----
+  const settingsService = new SettingsService(repo);
+
+  /** تحميل أسعار الاشتراكات من platform_settings (فشل القراءة لا يوقف التشغيل) */
+  async function loadSubscriptionPrices(): Promise<void> {
+    try {
+      await settingsService.warmUp();
+      const plans: Array<{ key: string; plan: import("@waslah/domain/subscription/index.js").SubscriptionPlan }> = [
+        { key: "subscription.price.rides", plan: "rides" },
+        { key: "subscription.price.delivery", plan: "delivery" },
+        { key: "subscription.price.combined", plan: "combined" },
+        { key: "subscription.price.merchant_basic", plan: "merchant_basic" },
+        { key: "subscription.price.merchant_premium", plan: "merchant_premium" },
+        { key: "subscription.price.enterprise", plan: "enterprise" },
+      ];
+      for (const { key, plan } of plans) {
+        const price = await settingsService.getNumber(key, -1);
+        if (price >= 0) setPlanPrice(plan, price);
+      }
+      console.log("[settings] loaded subscription prices from DB");
+    } catch (error) {
+      console.error("[settings] price load failed (using defaults):", error);
+    }
+  }
+
+  // ---- Reporting: تقارير المدفوعات والاشتراكات للبوتات الإدارية ----
+  const reportingService = new ReportingService(repo);
+
+  return { repo, walletService, paymentService, invoiceService, subscriptionService, webhookGuard, retryEngine, doubleChargeGuard, settingsService, loadSubscriptionPrices, reportingService, processDueRetries, registry: paymentGatewayRegistry };
 }
 
 export type FinancialSystem = ReturnType<typeof buildFinancialSystem>;

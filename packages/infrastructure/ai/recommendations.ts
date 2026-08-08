@@ -157,7 +157,10 @@ export class RecommendationEngine {
       JSON.stringify({ query, items })
     );
 
-    return result?.matches || items.slice(0, 5).map(i => ({
+    if (result?.matches?.length) {
+      return result.matches.map(m => ({ itemId: m.itemId, relevance: m.relevance, matchReason: m.reason }));
+    }
+    return items.slice(0, 5).map(i => ({
       itemId: i.id,
       relevance: 0.5,
       matchReason: "نتيجة بحث",

@@ -3,7 +3,7 @@
  * إنشاء طلب مشوار أو توصيل
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 
 export interface RequestRideInput {
   riderId: string;

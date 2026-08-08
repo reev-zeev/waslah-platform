@@ -3,7 +3,7 @@
  * لفريق العمليات: مراقبة حيّة للطلبات، إعادة توجيه، إدارة أوقات الذروة
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class OperationsBot {
   private bot: TelegramBot;

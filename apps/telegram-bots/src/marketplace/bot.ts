@@ -3,7 +3,7 @@
  * للباعة الأفراد: عرض بضائع، استقبال طلبات، إدارة مبيعات فردية
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class MarketplaceBot {
   private bot: TelegramBot;

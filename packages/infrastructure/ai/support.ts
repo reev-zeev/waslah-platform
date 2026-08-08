@@ -113,7 +113,17 @@ export class SmartSupport {
       JSON.stringify(ticket)
     );
 
-    return result || {
+    if (result) {
+      const valid: Array<"low" | "normal" | "high" | "critical"> = ["low", "normal", "high", "critical"];
+      return {
+        category: result.category,
+        priority: valid.includes(result.priority as any) ? (result.priority as any) : "normal",
+        estimatedResolution: result.estimatedResolution,
+        department: result.department,
+      };
+    }
+
+    return {
       category: "أخرى",
       priority: "normal",
       estimatedResolution: "24 ساعة",

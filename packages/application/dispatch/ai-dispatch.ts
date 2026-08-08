@@ -10,11 +10,11 @@
  * 6. تنبؤ الطلب لإعادة توزيع الأسطول استباقياً
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 import { runBatchedMatching } from "./batched-matching.js";
-import { AIMatchingEngine, defaultAIMatching } from "../../packages/infrastructure/ai/matching.js";
-import { FraudDetectionSystem, defaultFraudDetection } from "../../packages/infrastructure/ai/fraud.js";
-import { AIPredictions, defaultAIPredictions } from "../../packages/infrastructure/ai/predictions.js";
+import { AIMatchingEngine, defaultAIMatching } from "@waslah/infrastructure/ai/matching.js";
+import { FraudDetectionSystem, defaultFraudDetection } from "@waslah/infrastructure/ai/fraud.js";
+import { AIPredictions, defaultAIPredictions } from "@waslah/infrastructure/ai/predictions.js";
 
 // ============================================================
 // Types

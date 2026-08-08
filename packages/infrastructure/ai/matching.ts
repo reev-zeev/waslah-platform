@@ -10,7 +10,7 @@ export interface AIMatchInput {
   rideId: string;
   pickup: { lat: number; lng: number; label?: string };
   dropoff?: { lat: number; lng: number; label?: string };
-  serviceType: "ride" | "delivery";
+  serviceType: "ride" | "delivery" | string;
   city: string;
   candidates: Array<{
     driverId: string;

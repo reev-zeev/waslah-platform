@@ -3,7 +3,7 @@
  * لمدراء البيانات: استعلامات ذكية، تنبؤات، تقارير مخصّصة عند الطلب
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class AnalyticsBot {
   private bot: TelegramBot;
@@ -121,6 +121,54 @@ export class AnalyticsBot {
       replyMarkup: inlineKeyboard([
         [{ text: "📋 تفاصيل", callbackData: "analytics_fraud_detail" }],
         [{ text: "✅ اتخاذ إجراء", callbackData: "analytics_fraud_action" }],
+      ]),
+    });
+  }
+
+  /** تقرير مالي تفصيلي (مدفوعات + إيرادات حسب الغرض) */
+  async handleFinancialReport(chatId: number, data: {
+    summary: {
+      total: number; succeeded: number; pending: number; failed: number;
+      amountSucceeded: number; amountPending: number;
+    };
+    byGateway: Array<{ gateway: string; count: number; amount: number }>;
+    revenueByPurpose: Array<{ purpose: string; count: number; amount: number }>;
+    recent: Array<{
+      id: string; payerType: string; purpose: string; amount: number; currency: string;
+      gateway: string; status: string; createdAt: Date;
+    }>;
+  }) {
+    const purposeLines = data.revenueByPurpose.length
+      ? data.revenueByPurpose.map(r => `• ${r.purpose}: ${r.count} — ${r.amount.toFixed(2)} ر.س`)
+      : "• لا إيرادات بعد";
+    const gatewayLines = data.byGateway.length
+      ? data.byGateway.map(g => `• ${g.gateway}: ${g.count} (${g.amount.toFixed(2)} ر.س)`)
+      : "• لا مدفوعات";
+
+    await this.bot.sendMessage({
+      chatId,
+      text: [
+        "💰 <b>التقرير المالي</b>",
+        "",
+        `📦 العمليات: ${data.summary.total}`,
+        `✅ ناجحة: ${data.summary.succeeded} (${data.summary.amountSucceeded.toFixed(2)} ر.س)`,
+        `⏳ معلقة: ${data.summary.pending} (${data.summary.amountPending.toFixed(2)} ر.س)`,
+        `❌ فاشلة: ${data.summary.failed}`,
+        "",
+        "🏦 <b>حسب البوابة:</b>",
+        ...gatewayLines,
+        "",
+        "📊 <b>الإيرادات حسب الغرض:</b>",
+        ...purposeLines,
+        "",
+        "🕒 <b>أحدث المدفوعات:</b>",
+        ...data.recent.slice(0, 5).map(p => `• ${p.purpose} | ${p.amount} ر.س | ${p.gateway} | ${p.status}`),
+      ].join("\n"),
+      replyMarkup: inlineKeyboard([
+        [{ text: "📥 تصدير CSV", callbackData: "analytics_export_financial" }],
+        [{ text: "📊 رسم بياني", callbackData: "analytics_chart_financial" }],
+        [{ text: "🔄 تحديث", callbackData: "analytics_report_financial" }],
+        [{ text: "🔙 العودة", callbackData: "analytics_back" }],
       ]),
     });
   }

@@ -3,7 +3,7 @@
  * لفريق الدعم: إدارة التذاكر، الشكاوى، النزاعات، التواصل بين الأطراف
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class SupportBot {
   private bot: TelegramBot;

@@ -10,7 +10,7 @@
  */
 
 import { success, failure, type Result } from "@waslah/shared/result/index.js";
-import { SUBSCRIPTION_PRICES, type SubscriptionPlan } from "@waslah/domain/subscription/index.js";
+import { getPlanPrice, type SubscriptionPlan } from "@waslah/domain/subscription/index.js";
 import type { InvoiceService } from "./invoice-service.js";
 import type { PaymentService } from "./payment-service.js";
 
@@ -83,9 +83,9 @@ export function cycleMonths(cycle: BillingCycle): number {
   }
 }
 
-/** Base monthly price for a plan */
+/** Base monthly price for a plan (من platform_settings إن وُجدت، وإلا القيمة الافتراضية) */
 export function planMonthlyPrice(plan: SubscriptionPlan): number {
-  return SUBSCRIPTION_PRICES[plan] ?? 0;
+  return getPlanPrice(plan);
 }
 
 export class SubscriptionService {
@@ -253,7 +253,7 @@ export class SubscriptionService {
           subscriptionId: sub.id,
           invoiceId: invoice.value.invoiceId,
           idempotencyKey: `renew_${sub.id}_${now.toISOString().slice(0, 10)}`,
-          customer: { id: sub.subscriberId },
+          customer: { name: sub.subscriberId },
         });
         if (pay.ok) {
           charged++;

@@ -10,6 +10,7 @@
     "db:migrate": "bun run supabase db push",
     "db:types": "bun run supabase gen types typescript --local > packages/infrastructure/supabase/database.types.ts",
     "test": "bun test",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "bunx biome check .",
     "format": "bunx biome format --write ."
   },
@@ -23,7 +24,8 @@
   ],
   "dependencies": {
     "@supabase/supabase-js": "^2.112.0",
-    "zod": "^3.24.2"
+    "zod": "^3.24.2",
+    "grammy": "^1.45.1"
   },
   "devDependencies": {
     "@types/bun": "^1.2.0",

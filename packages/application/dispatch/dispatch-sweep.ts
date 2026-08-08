@@ -10,7 +10,7 @@
  * الأمان: يستخدم SKIP LOCKED لمنع تعارض العمال المتزامنين
  */
 
-import { success, type Result } from "../../packages/shared/result/index.js";
+import { success, type Result } from "@waslah/shared/result/index.js";
 import { AIDispatchEngine } from "./ai-dispatch.js";
 
 export interface SweepRepository {

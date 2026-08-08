@@ -3,7 +3,7 @@
  * قبول عرض الرحلة من قبل السائق (مع منع Double-Accept)
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 
 export interface AcceptOfferInput {
   rideId: string;

@@ -3,7 +3,7 @@
  * للمشرفين التشغيليين: مراقبة السائقين، التدخل في الطلبات، إدارة المناطق
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class SupervisorBot {
   private bot: TelegramBot;

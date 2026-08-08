@@ -14,6 +14,7 @@ import type { SubscriptionService, SubscriberType, BillingCycle } from "@waslah/
 import type { InvoiceService } from "@waslah/application/financial/invoice-service.js";
 import type { SubscriptionPlan } from "@waslah/domain/subscription/index.js";
 import type { PaymentService } from "@waslah/application/financial/payment-service.js";
+import type { ReportingService } from "@waslah/application/financial/reporting-service.js";
 import { success, failure, type Result } from "@waslah/shared/result/index.js";
 
 export interface BotsFinancials {
@@ -21,6 +22,7 @@ export interface BotsFinancials {
   subscriptionService: SubscriptionService;
   invoiceService: InvoiceService;
   paymentService?: PaymentService;
+  reportingService?: ReportingService;
 }
 
 export type RidePaymentMethod = "cash" | "wallet" | "card" | "stcpay";
@@ -42,6 +44,11 @@ export interface RidePaymentResult {
 
 export class BotsFinancialAdapter {
   constructor(private system: BotsFinancials) {}
+
+  /** الوصول لخدمة التقارير (للبوتات الإدارية والتحليلات) */
+  get reportingService(): ReportingService | undefined {
+    return this.system.reportingService;
+  }
 
   /** رصيد المحفظة */
   async getBalance(ownerId: string, ownerType: string) {

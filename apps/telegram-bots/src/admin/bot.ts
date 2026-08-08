@@ -3,7 +3,7 @@
  * للمدراء التنفيذيين: مؤشرات أداء، تقارير مالية، قرارات استراتيجية
  */
 
-import { TelegramBot, inlineKeyboard, replyKeyboard } from "../../../packages/infrastructure/telegram/index.js";
+import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
 
 export class AdminBot {
   private bot: TelegramBot;
@@ -28,6 +28,96 @@ export class AdminBot {
       chatId,
       text: "👑 <b>مرحباً بك في لوحة الإدارة العليا</b>\n\nمرحباً بالمدير 👋\nمن هنا تدير المنصة بالكامل.",
       replyMarkup: this.getMainMenu(),
+    });
+  }
+
+  /** عرض تقرير المدفوعات (إجمالي / ناجحة / معلقة / فاشلة + حسب البوابة) */
+  async handlePaymentsReport(chatId: number, data: {
+    summary: {
+      total: number; succeeded: number; pending: number; failed: number; refunded: number;
+      amountSucceeded: number; amountPending: number;
+      byGateway: Array<{ gateway: string; count: number; amount: number }>;
+    };
+    recent: Array<{
+      id: string; payerType: string; purpose: string; amount: number; currency: string;
+      gateway: string; status: string; createdAt: Date;
+    }>;
+  }) {
+    const gatewayLines = data.summary.byGateway.length
+      ? data.summary.byGateway.map(g => `• ${g.gateway}: ${g.count} عملية — ${g.amount.toFixed(2)} ر.س`)
+      : "• لا توجد مدفوعات بعد";
+  const recentLines = data.recent.length
+      ? data.recent.slice(0, 5).map(p =>
+          `• ${p.purpose} | ${p.payerType} | ${p.amount} ر.س | ${p.gateway} | ${p.status}`)
+      : "• لا مدفوعات حديثة";
+
+    await this.bot.sendMessage({
+      chatId,
+      text: [
+        "💰 <b>تقرير المدفوعات</b>",
+        "",
+        `📦 إجمالي العمليات: ${data.summary.total}`,
+        `✅ ناجحة: ${data.summary.succeeded} (${data.summary.amountSucceeded.toFixed(2)} ر.س)`,
+        `⏳ معلقة: ${data.summary.pending} (${data.summary.amountPending.toFixed(2)} ر.س)`,
+        `❌ فاشلة: ${data.summary.failed}`,
+        `↩️ مستردة: ${data.summary.refunded}`,
+        "",
+        "🏦 <b>حسب البوابة:</b>",
+        ...gatewayLines,
+        "",
+        "🕒 <b>أحدث المدفوعات:</b>",
+        ...recentLines,
+      ].join("\n"),
+      replyMarkup: inlineKeyboard([
+        [{ text: "📥 تصدير تقرير", callbackData: "admin_export_payments" }],
+        [{ text: "🔄 تحديث", callbackData: "admin_refresh_payments" }],
+        [{ text: "🔙 العودة", callbackData: "admin_back" }],
+      ]),
+    });
+  }
+
+  /** عرض تقرير الاشتراكات (نشط / تجريبي / إيرادات متكررة / حسب الباقة) */
+  async handleSubscriptionsReport(chatId: number, data: {
+    active: number; trial: number; pending: number; expired: number; cancelled: number;
+    mrr: number;
+    byPlan: Array<{ plan: string; count: number; amount: number }>;
+    recentActive: Array<{
+      id: string; ownerType: string; plan: string; priceSar: number;
+      billingCycle: string; endsAt: Date;
+    }>;
+  }) {
+    const planLines = data.byPlan.length
+      ? data.byPlan.map(p => `• ${p.plan}: ${p.count} اشتراك — ${p.amount.toFixed(2)} ر.س`)
+      : "• لا اشتراكات نشطة";
+    const activeLines = data.recentActive.length
+      ? data.recentActive.slice(0, 5).map(s =>
+          `• ${s.ownerType} | ${s.plan} | ${s.priceSar} ر.س/${s.billingCycle} | حتى ${s.endsAt.toISOString().slice(0, 10)}`)
+      : "• لا مشتركين نشطين";
+
+    await this.bot.sendMessage({
+      chatId,
+      text: [
+        "💳 <b>تقرير الاشتراكات</b>",
+        "",
+        `🟢 نشط: ${data.active}`,
+        `🧪 تجريبي: ${data.trial}`,
+        `⏳ بانتظار الدفع: ${data.pending}`,
+        `📅 منتهي: ${data.expired}`,
+        `🚫 ملغي: ${data.cancelled}`,
+        `💰 الإيرادات المتكررة (MRR): ${data.mrr.toFixed(2)} ر.س/شهر`,
+        "",
+        "📦 <b>حسب الباقة:</b>",
+        ...planLines,
+        "",
+        "👥 <b>أحدث المشتركين النشطين:</b>",
+        ...activeLines,
+      ].join("\n"),
+      replyMarkup: inlineKeyboard([
+        [{ text: "📊 تفصيل الباقات", callbackData: "admin_sub_report_detail" }],
+        [{ text: "📥 تصدير", callbackData: "admin_export_subs" }],
+        [{ text: "🔄 تحديث", callbackData: "admin_refresh_subs" }],
+        [{ text: "🔙 العودة", callbackData: "admin_back" }],
+      ]),
     });
   }
 

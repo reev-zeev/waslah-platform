@@ -16,6 +16,3 @@ export type { DispatchSweepOptions, DispatchSweepResult, SweepRepository } from 
 
 export { runBatchedMatching, hungarianSolve, computeMatchCost } from "./batched-matching.js";
 export type { BatchedDispatchResult, JobDriverPair } from "./batched-matching.js";
-
-// Classic greedy dispatch (fallback / low load)
-export { dispatchRide } from "./index.original.js";

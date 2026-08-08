@@ -36,6 +36,20 @@ export const SUBSCRIPTION_PRICES: Record<SubscriptionPlan, number> = {
   enterprise: 999,
 };
 
+/**
+ * تجاوزات الأسعار القادمة من platform_settings (DB).
+ * تُحمَّل عند الإقلاع بواسطة SettingsService.
+ */
+const priceOverrides = new Map<SubscriptionPlan, number>();
+
+export function setPlanPrice(plan: SubscriptionPlan, priceSar: number): void {
+  priceOverrides.set(plan, priceSar);
+}
+
+export function getPlanPrice(plan: SubscriptionPlan): number {
+  return priceOverrides.get(plan) ?? SUBSCRIPTION_PRICES[plan] ?? 0;
+}
+
 export class Subscription extends AggregateRoot<string> {
   constructor(private data: SubscriptionData) {
     super(data.id);

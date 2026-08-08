@@ -20,6 +20,10 @@ export class Failure<T, E> {
     public readonly message: string,
     public readonly details?: Record<string, unknown>
   ) {}
+  /** getter مريح: بعد التحقق من !ok يمكن الوصول إلى res.error.code/message */
+  get error(): this {
+    return this;
+  }
   map<U>(_fn: (v: T) => U): Result<U, E> {
     return this as unknown as Result<U, E>;
   }

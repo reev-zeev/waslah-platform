@@ -3,7 +3,7 @@
  * تسجيل سائق جديد مع KYC
  */
 
-import { success, failure, type Result } from "../../packages/shared/result/index.js";
+import { success, failure, type Result } from "@waslah/shared/result/index.js";
 
 export interface RegisterDriverInput {
   telegramId: number;
