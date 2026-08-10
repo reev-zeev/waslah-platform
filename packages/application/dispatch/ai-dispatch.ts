@@ -16,6 +16,10 @@ import { AIMatchingEngine, defaultAIMatching } from "@waslah/infrastructure/ai/m
 import { FraudDetectionSystem, defaultFraudDetection } from "@waslah/infrastructure/ai/fraud.js";
 import { AIPredictions, defaultAIPredictions } from "@waslah/infrastructure/ai/predictions.js";
 
+// ============================================================
+// Types
+// ============================================================
+
 export interface AIDispatchInput {
   rideId: string;
   riderTelegramId: number;
@@ -28,7 +32,7 @@ export interface AIDispatchInput {
   driverGenderPref?: string;
   weather?: string;
   traffic?: string;
-  useAI?: boolean;
+  useAI?: boolean; // enable AI re-ranking (default: true)
   batchingWindowMs?: number;
 }
 
@@ -86,11 +90,19 @@ export interface AIGeoService {
   getTraffic(cityName: string, zone: string): Promise<{ level: "light" | "normal" | "heavy" | "severe"; description: string }>;
 }
 
+// ============================================================
+// Config
+// ============================================================
+
 const SEARCH_RADIUS_KM = 25;
 const FIRST_WAVE_LIMIT = 8;
 const TOP_TO_NOTIFY = 3;
 const BATCH_WINDOW_MS = 3000;
 const OFFER_TTL_MS = 30_000;
+
+// ============================================================
+// Main dispatcher
+// ============================================================
 
 export class AIDispatchEngine {
   constructor(
@@ -103,8 +115,14 @@ export class AIDispatchEngine {
     }
   ) {}
 
+  /**
+   * Full AI-powered dispatch flow:
+   * fraud check → find candidates → rank (Hungarian + AI) → offers
+   */
   async dispatch(input: AIDispatchInput): Promise<Result<AIDispatchOutput>> {
     const { repo } = this.deps;
+
+    // ============ 1. Fraud pre-check ============
     const fraudResult = await this.preDispatchFraudCheck(input);
 
     if (fraudResult && fraudResult.recommendedAction === "block") {
@@ -117,8 +135,9 @@ export class AIDispatchEngine {
       );
     }
 
-    // Subscription is a hard eligibility boundary. An unsubscribed driver must
-    // never become a dispatch fallback merely because subscribed supply is low.
+    // ============ 2. Find candidates ============
+    // Subscription is a hard eligibility boundary. An unsubscribed driver
+    // must not become a fallback merely because subscribed supply is low.
     const candidates = await repo.findNearbyDrivers({
       lat: input.pickup.lat,
       lng: input.pickup.lng,
@@ -147,6 +166,9 @@ export class AIDispatchEngine {
     return this.dispatchWave(input, candidates, 1, fraudResult?.riskLevel || "low");
   }
 
+  /**
+   * Dispatch a wave of candidates using batched Hungarian + optional AI re-rank
+   */
   private async dispatchWave(
     input: AIDispatchInput,
     candidates: DriverCandidate[],
@@ -156,20 +178,26 @@ export class AIDispatchEngine {
     const { repo, geo, ai } = this.deps;
     const useAI = input.useAI !== false;
 
+    // ============ 3. ETA computation ============
     let etas: Array<{ minutes: number; km: number }> = [];
     if (geo) {
       const locations = await repo.getDriverLocations(candidates.map(c => c.driverId));
       const locMap = new Map(locations.map(l => [l.driverId, { lat: l.lat, lng: l.lng }]));
       const destinations = candidates.map(c => locMap.get(c.driverId) || { lat: 0, lng: 0 });
-      etas = await geo.etaMatrix({ lat: input.pickup.lat, lng: input.pickup.lng }, destinations);
+      etas = await geo.etaMatrix(
+        { lat: input.pickup.lat, lng: input.pickup.lng },
+        destinations
+      );
     }
 
+    // Enrich candidates with ETA
     const enriched = candidates.map((c, i) => ({
       ...c,
       etaMinutes: etas[i]?.minutes ?? Math.ceil(c.distanceKm * 2),
       distanceKm: etas[i]?.km ?? c.distanceKm,
     }));
 
+    // ============ 4. Batched optimal matching (Hungarian) ============
     const batched = runBatchedMatching([
       {
         jobId: input.rideId,
@@ -189,6 +217,7 @@ export class AIDispatchEngine {
       },
     ], input.batchingWindowMs ?? BATCH_WINDOW_MS);
 
+    // ============ 5. AI re-ranking (optional) ============
     let rankedDriverIds: string[] = [];
     let strategy: "greedy" | "batched" | "ai" = "batched";
     let reasoning: string | undefined;
@@ -225,6 +254,7 @@ export class AIDispatchEngine {
       }
     }
 
+    // Fallback to batched order if AI failed
     if (rankedDriverIds.length === 0) {
       rankedDriverIds = batched.assignments
         .map(a => a.driverId)
@@ -233,6 +263,7 @@ export class AIDispatchEngine {
         .slice(0, TOP_TO_NOTIFY);
     }
 
+    // ============ 6. Dynamic pricing (AI surge) ============
     let surgeMultiplier = 1;
     let suggestedFare: number | undefined;
     const etaMinutes = enriched[0]?.etaMinutes;
@@ -252,6 +283,7 @@ export class AIDispatchEngine {
       surgeMultiplier = surge.surgeMultiplier || 1;
     }
 
+    // ============ 7. Create offers + update status ============
     const expiresAt = new Date(Date.now() + OFFER_TTL_MS);
     await repo.createOffers(input.rideId, rankedDriverIds, expiresAt);
     await repo.updateRideStatus(input.rideId, "dispatching", wave);
@@ -275,12 +307,17 @@ export class AIDispatchEngine {
     });
   }
 
+  /**
+   * Batch dispatch: process multiple pending jobs in one Hungarian solve.
+   * This is the system-wide optimal matching per directive §9.2.
+   */
   async batchDispatch(): Promise<Result<{ processed: number; assignments: string[]; unassigned: string[] }>> {
     const pendingJobs = await this.deps.repo.getPendingBatchJobs();
     if (pendingJobs.length === 0) {
       return success({ processed: 0, assignments: [], unassigned: [] });
     }
 
+    // For each job find candidates (simplified: one query for all)
     const allCandidates: Array<{ jobId: string; candidates: any[] }> = [];
 
     for (const job of pendingJobs.slice(0, 20)) {
@@ -310,6 +347,8 @@ export class AIDispatchEngine {
     }
 
     const result = runBatchedMatching(allCandidates, BATCH_WINDOW_MS);
+
+    // Create offers for assigned pairs
     const expiresAt = new Date(Date.now() + OFFER_TTL_MS);
     for (const assignment of result.assignments) {
       await this.deps.repo.createOffers(assignment.jobId, [assignment.driverId], expiresAt);
@@ -323,6 +362,10 @@ export class AIDispatchEngine {
     });
   }
 
+  /**
+   * Proactive fleet repositioning based on demand prediction.
+   * Predicts high-demand zones and alerts nearby drivers to move there.
+   */
   async proactiveFleetRepositioning(params: {
     cityId: string;
     zones: Array<{ name: string; lat: number; lng: number; historicalDemand: number[] }>;
@@ -330,6 +373,7 @@ export class AIDispatchEngine {
     if (!this.deps.predictions) return success([]);
 
     const results: Array<{ zone: string; predictedDemand: number; recommendedDrivers: number; peakProbability: number }> = [];
+
     for (const zone of params.zones) {
       const prediction = await this.deps.predictions.predictDemand({
         cityId: params.cityId,
@@ -341,6 +385,7 @@ export class AIDispatchEngine {
         historicalData: zone.historicalDemand,
         activeDrivers: 0,
       });
+
       results.push({
         zone: zone.name,
         predictedDemand: prediction.predictedDemand,
@@ -348,23 +393,36 @@ export class AIDispatchEngine {
         peakProbability: prediction.peakProbability,
       });
     }
+
     return success(results);
   }
 
+  /**
+   * Pre-dispatch fraud check on the rider.
+   */
   private async preDispatchFraudCheck(input: AIDispatchInput) {
     if (!this.deps.fraud) return null;
-    return this.deps.fraud.checkRider({
-      riderId: input.riderId,
-      rideId: input.rideId,
-      cityId: input.cityId,
-      serviceType: input.serviceType,
-    });
+
+    try {
+      return await this.deps.fraud.checkEntity({
+        entityId: input.riderId,
+        entityType: "rider",
+        telegramId: input.riderTelegramId,
+        actions: [
+          {
+            type: "request_ride",
+            timestamp: new Date(),
+            details: { rideId: input.rideId, serviceType: input.serviceType },
+          },
+        ],
+      });
+    } catch {
+      // Never block dispatch on fraud service failure (fail-open)
+      return null;
+    }
   }
 }
 
-export const defaultAIDispatch = new AIDispatchEngine({
-  repo: undefined as any,
-  ai: defaultAIMatching,
-  fraud: defaultFraudDetection,
-  predictions: defaultAIPredictions,
-});
+export const defaultAIDispatch = () => {
+  throw new Error("AIDispatchEngine requires dependencies. Construct with new AIDispatchEngine(deps).");
+};
