@@ -1,13 +1,23 @@
 /**
  * وُصلة — Subscription Domain
  * نظام الاشتراكات والتسعير
+ *
+ * القاعدة: الاشتراك هو مصدر صلاحية استقبال الخدمة، وليس مجرد سجل دفع.
  */
 
-import { AggregateRoot, ValueObject } from "../../shared/kernel/index.js";
+import { AggregateRoot } from "../../shared/kernel/index.js";
 
-export type SubscriptionPlan = "trial" | "rides" | "delivery" | "combined" | "merchant_basic" | "merchant_premium" | "enterprise";
+export type SubscriptionPlan =
+  | "trial"
+  | "rides"
+  | "delivery"
+  | "combined"
+  | "merchant_basic"
+  | "merchant_premium"
+  | "enterprise";
 
 export type SubscriptionStatus = "active" | "expired" | "cancelled" | "pending";
+export type DriverServiceType = "ride" | "delivery";
 
 export interface SubscriptionData {
   id: string;
@@ -18,6 +28,8 @@ export interface SubscriptionData {
   status: SubscriptionStatus;
   trialStartedAt?: Date;
   trialEndsAt?: Date;
+  /** Only meaningful for trial subscriptions. */
+  trialService?: DriverServiceType;
   startsAt: Date;
   endsAt: Date;
   autoRenew: boolean;
@@ -25,7 +37,6 @@ export interface SubscriptionData {
   updatedAt: Date;
 }
 
-// Subscription pricing (configurable from admin panel)
 export const SUBSCRIPTION_PRICES: Record<SubscriptionPlan, number> = {
   trial: 0,
   rides: 250,
@@ -36,13 +47,11 @@ export const SUBSCRIPTION_PRICES: Record<SubscriptionPlan, number> = {
   enterprise: 999,
 };
 
-/**
- * تجاوزات الأسعار القادمة من platform_settings (DB).
- * تُحمَّل عند الإقلاع بواسطة SettingsService.
- */
+/** Pricing overrides loaded from platform_settings at application startup. */
 const priceOverrides = new Map<SubscriptionPlan, number>();
 
 export function setPlanPrice(plan: SubscriptionPlan, priceSar: number): void {
+  if (!Number.isFinite(priceSar) || priceSar < 0) throw new Error("Invalid subscription price");
   priceOverrides.set(plan, priceSar);
 }
 
@@ -71,15 +80,21 @@ export class Subscription extends AggregateRoot<string> {
     return this.data.plan;
   }
 
-  coversService(serviceType: "ride" | "delivery"): boolean {
+  /**
+   * Determines whether this subscription authorizes the driver to receive a service.
+   * A trial is deliberately scoped to exactly one service.
+   */
+  coversService(serviceType: DriverServiceType): boolean {
     if (!this.isActive) return false;
     if (this.data.plan === "combined") return true;
-    if (this.data.plan === "rides" && serviceType === "ride") return true;
-    if (this.data.plan === "delivery" && serviceType === "delivery") return true;
-    return this.isTrial; // trial covers one active service
+    if (this.data.plan === "rides") return serviceType === "ride";
+    if (this.data.plan === "delivery") return serviceType === "delivery";
+    if (this.data.plan === "trial") return this.data.trialService === serviceType;
+    return false;
   }
 
   renew(months: number = 1): void {
+    if (!Number.isInteger(months) || months <= 0) throw new Error("Invalid renewal period");
     const newEnd = new Date(this.data.endsAt);
     newEnd.setMonth(newEnd.getMonth() + months);
     this.data.endsAt = newEnd;
