@@ -3,22 +3,22 @@
  * يسجل ويصدر جميع البوتات الـ 14
  */
 
-import { BotWebhookServer } from "./shared/webhook-server.js";
-import { BotsFinancialAdapter, type BotsFinancials } from "./shared/bots-financials.js";
-import { RiderBot } from "./rider/bot.js";
+import { AdminBot } from "./admin/bot.js";
+import { AnalyticsBot } from "./analytics/bot.js";
+import { DelegateBot } from "./delegate/bot.js";
+import { DispatcherBot } from "./dispatcher/bot.js";
 import { DriverBot } from "./driver/bot.js";
-import { MerchantBot } from "./merchant/bot.js";
 import { EnterpriseBot } from "./enterprise/bot.js";
 import { FleetBot } from "./fleet/bot.js";
-import { AdminBot } from "./admin/bot.js";
-import { SupportBot } from "./support/bot.js";
-import { DelegateBot } from "./delegate/bot.js";
-import { SupervisorBot } from "./supervisor/bot.js";
-import { OperationsBot } from "./operations/bot.js";
-import { DispatcherBot } from "./dispatcher/bot.js";
-import { AnalyticsBot } from "./analytics/bot.js";
-import { ShippingBot } from "./shipping/bot.js";
 import { MarketplaceBot } from "./marketplace/bot.js";
+import { MerchantBot } from "./merchant/bot.js";
+import { OperationsBot } from "./operations/bot.js";
+import { RiderBot } from "./rider/bot.js";
+import { BotsFinancialAdapter, type BotsFinancials } from "./shared/bots-financials.js";
+import { BotWebhookServer } from "./shared/webhook-server.js";
+import { ShippingBot } from "./shipping/bot.js";
+import { SupervisorBot } from "./supervisor/bot.js";
+import { SupportBot } from "./support/bot.js";
 
 export interface BotConfig {
   token: string;
@@ -134,8 +134,7 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
       marketplaceBot,
     },
     botNames: server.getBotNames(),
-    setAllWebhooks: (baseUrl: string, secretToken?: string) =>
-      server.setAllWebhooks(baseUrl, secretToken),
+    setAllWebhooks: (baseUrl: string, secretToken?: string) => server.setAllWebhooks(baseUrl, secretToken),
   };
 }
 
@@ -143,11 +142,7 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
  * معالجة تحديثات بوت الإدارة: تقارير المدفوعات والاشتراكات.
  * عند غياب البيانات المالية أو وجود خطأ، تُرسل رسالة فشل أنيقة.
  */
-async function handleAdminUpdate(
-  adminBot: AdminBot,
-  fin: BotsFinancialAdapter | null,
-  update: any
-): Promise<void> {
+async function handleAdminUpdate(adminBot: AdminBot, fin: BotsFinancialAdapter | null, update: any): Promise<void> {
   if (!fin) return;
   const chatId = update?.message?.chat?.id ?? update?.callback_query?.from?.id;
   if (!chatId) return;
@@ -163,7 +158,12 @@ async function handleAdminUpdate(
     }
 
     // تقرير الاشتراكات
-    if (text.includes("الاشتراكات") || text === "admin_refresh_subs" || text.includes("admin_sub_reports") || text.includes("admin_sub_report_detail")) {
+    if (
+      text.includes("الاشتراكات") ||
+      text === "admin_refresh_subs" ||
+      text.includes("admin_sub_reports") ||
+      text.includes("admin_sub_report_detail")
+    ) {
       const res = await fin.reportingService?.subscriptionsReport();
       if (res?.ok) await adminBot.handleSubscriptionsReport(chatId, res.value);
       return;
@@ -171,7 +171,8 @@ async function handleAdminUpdate(
 
     // القوائم الثابتة
     if (text === "/start") return adminBot.handleStart(chatId);
-    if (text.includes("إدارة الاشتراكات") || text.includes("الاشتراكات والباقات")) return adminBot.handleSubscriptionManagement(chatId);
+    if (text.includes("إدارة الاشتراكات") || text.includes("الاشتراكات والباقات"))
+      return adminBot.handleSubscriptionManagement(chatId);
   } catch (error) {
     console.error("[admin-bot] error:", error);
   }
@@ -194,10 +195,7 @@ async function handleAnalyticsUpdate(analyticsBot: AnalyticsBot, fin: any, updat
       if (!reporting) {
         return; // خدمة التقارير غير متاحة — تجاهل بأمان
       }
-      const [pay, revenue] = await Promise.all([
-        reporting.paymentsReport(),
-        reporting.revenueByPurpose(),
-      ]);
+      const [pay, revenue] = await Promise.all([reporting.paymentsReport(), reporting.revenueByPurpose()]);
       if (pay.ok && revenue.ok) {
         await analyticsBot.handleFinancialReport(chatId, {
           summary: pay.value.summary,

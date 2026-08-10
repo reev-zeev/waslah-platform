@@ -12,7 +12,7 @@ import type {
 } from "./gateway.js";
 
 export interface TelegramPaymentsConfig {
-  providerToken: string;  // from @BotFather → Payments → provider token
+  providerToken: string; // from @BotFather → Payments → provider token
   botToken: string;
 }
 
@@ -70,11 +70,7 @@ export class TelegramPaymentsGateway implements PaymentGatewayPort {
   }
 
   /** Answer pre-checkout query (must happen within 10 seconds) */
-  async answerPreCheckout(
-    preCheckoutQueryId: string,
-    ok: boolean,
-    errorMessage?: string
-  ): Promise<boolean> {
+  async answerPreCheckout(preCheckoutQueryId: string, ok: boolean, errorMessage?: string): Promise<boolean> {
     try {
       const res = await fetch(`${this.apiBase}/answerPreCheckoutQuery`, {
         method: "POST",

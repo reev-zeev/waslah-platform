@@ -9,13 +9,17 @@
  * تُحقن من registry (app-start) بعد تهيئة Supabase.
  */
 
-import type { WalletService } from "@waslah/application/financial/wallet-service.js";
-import type { SubscriptionService, SubscriberType, BillingCycle } from "@waslah/application/financial/subscription-service.js";
 import type { InvoiceService } from "@waslah/application/financial/invoice-service.js";
-import type { SubscriptionPlan } from "@waslah/domain/subscription/index.js";
 import type { PaymentService } from "@waslah/application/financial/payment-service.js";
 import type { ReportingService } from "@waslah/application/financial/reporting-service.js";
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import type {
+  BillingCycle,
+  SubscriberType,
+  SubscriptionService,
+} from "@waslah/application/financial/subscription-service.js";
+import type { WalletService } from "@waslah/application/financial/wallet-service.js";
+import type { SubscriptionPlan } from "@waslah/domain/subscription/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface BotsFinancials {
   walletService: WalletService;
@@ -40,7 +44,6 @@ export interface RidePaymentResult {
   approvalUrl?: string;
   message: string;
 }
-
 
 export class BotsFinancialAdapter {
   constructor(private system: BotsFinancials) {}
@@ -199,9 +202,8 @@ export class BotsFinancialAdapter {
       pending: res.value.status === "requires_action" || res.value.status === "pending",
       transactionId: res.value.transactionId,
       approvalUrl: res.value.approvalUrl,
-      message: res.value.status === "succeeded"
-        ? `تم دفع ${params.amount} ر.س بنجاح.`
-        : "يُطلب منك إتمام الدفع عبر الرابط.",
+      message:
+        res.value.status === "succeeded" ? `تم دفع ${params.amount} ر.س بنجاح.` : "يُطلب منك إتمام الدفع عبر الرابط.",
     });
   }
 }

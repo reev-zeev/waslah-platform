@@ -10,16 +10,16 @@
 
 import { describe, expect, test } from "bun:test";
 import { BotsFinancialAdapter, type BotsFinancials } from "../../apps/telegram-bots/src/shared/bots-financials.js";
-import { WalletService, type WalletRepository } from "../../packages/application/financial/wallet-service.js";
-import { PaymentService, type PaymentRepository } from "../../packages/application/financial/payment-service.js";
+import type { InvoiceService } from "../../packages/application/financial/invoice-service.js";
+import { type PaymentRepository, PaymentService } from "../../packages/application/financial/payment-service.js";
+import type { SubscriptionService } from "../../packages/application/financial/subscription-service.js";
+import { type WalletRepository, WalletService } from "../../packages/application/financial/wallet-service.js";
 import {
-  PaymentGatewayRegistry,
   type CreatePaymentResult,
   type PaymentEvent,
   type PaymentGatewayPort,
+  PaymentGatewayRegistry,
 } from "../../packages/infrastructure/payment/gateway.js";
-import { SubscriptionService } from "../../packages/application/financial/subscription-service.js";
-import { InvoiceService } from "../../packages/application/financial/invoice-service.js";
 
 // ============================================================
 // Fakes (مستودعات في الذاكرة)
@@ -129,7 +129,7 @@ class FakeGateway implements PaymentGatewayPort {
   constructor(
     readonly name: "stripe" | "mada" | "stcpay" | "telegram",
     private result: CreatePaymentResult,
-    private throwOnCreate = false
+    private throwOnCreate = false,
   ) {}
 
   async createPayment(): Promise<CreatePaymentResult> {
@@ -141,21 +141,29 @@ class FakeGateway implements PaymentGatewayPort {
     return { status: this.result.status, amount: 100 };
   }
 
-  verifyWebhook() { return true; }
-  parseWebhook(_payload: unknown): PaymentEvent | null { return null; }
-  async refund() { return { ok: true, refundId: "ref-1" }; }
+  verifyWebhook() {
+    return true;
+  }
+  parseWebhook(_payload: unknown): PaymentEvent | null {
+    return null;
+  }
+  async refund() {
+    return { ok: true, refundId: "ref-1" };
+  }
 }
 
 // ============================================================
 // بناء النظام الوهمي
 // ============================================================
 
-function buildAdapter(overrides: {
-  walletBalance?: number;
-  frozen?: boolean;
-  gatewayResult?: CreatePaymentResult;
-  includePaymentService?: boolean;
-} = {}): {
+function buildAdapter(
+  overrides: {
+    walletBalance?: number;
+    frozen?: boolean;
+    gatewayResult?: CreatePaymentResult;
+    includePaymentService?: boolean;
+  } = {},
+): {
   adapter: BotsFinancialAdapter;
   walletRepo: FakeWalletRepository;
   payRide: BotsFinancialAdapter["payRide"];
@@ -175,21 +183,28 @@ function buildAdapter(overrides: {
 
   // بوابة افتراضية: مادا تتطلب تأكيد 3DS
   const registry = new PaymentGatewayRegistry();
-  registry.register(new FakeGateway("mada", overrides.gatewayResult ?? {
-    gateway: "mada",
-    paymentId: "pay_mada_1",
-    approvalUrl: "https://pay.moyasar.com/checkout?ref=abc",
-    status: "requires_action",
-  }));
-  registry.register(new FakeGateway("stcpay", {
-    gateway: "stcpay",
-    paymentId: "pay_stc_1",
-    approvalUrl: "https://stcpay.example/approve/xyz",
-    status: "requires_action",
-  }));
+  registry.register(
+    new FakeGateway(
+      "mada",
+      overrides.gatewayResult ?? {
+        gateway: "mada",
+        paymentId: "pay_mada_1",
+        approvalUrl: "https://pay.moyasar.com/checkout?ref=abc",
+        status: "requires_action",
+      },
+    ),
+  );
+  registry.register(
+    new FakeGateway("stcpay", {
+      gateway: "stcpay",
+      paymentId: "pay_stc_1",
+      approvalUrl: "https://stcpay.example/approve/xyz",
+      status: "requires_action",
+    }),
+  );
 
-  const paymentService = overrides.includePaymentService === false ? undefined
-    : new PaymentService(paymentRepo, walletService, registry);
+  const paymentService =
+    overrides.includePaymentService === false ? undefined : new PaymentService(paymentRepo, walletService, registry);
 
   const system: BotsFinancials = {
     walletService,
@@ -222,7 +237,7 @@ describe("payRide — دفع نقداً", () => {
     expect(res.value.pending).toBe(false);
     expect(res.value.message).toContain("نقداً");
     // الرصيد لم يتغير
-    expect(walletRepo.wallets.get("rider:rider-1")!.balance).toBe(500);
+    expect(walletRepo.wallets.get("rider:rider-1")?.balance).toBe(500);
   });
 });
 
@@ -241,7 +256,7 @@ describe("payRide — خصم من المحفظة", () => {
     expect(res.value.charged).toBe(true);
     expect(res.value.transactionId).toBeDefined();
     expect(res.value.message).toContain("40");
-    expect(walletRepo.wallets.get("rider:rider-1")!.balance).toBe(460);
+    expect(walletRepo.wallets.get("rider:rider-1")?.balance).toBe(460);
   });
 
   test("فشل عند رصيد غير كافٍ — بدون خصم", async () => {
@@ -255,7 +270,7 @@ describe("payRide — خصم من المحفظة", () => {
 
     expect(res.ok).toBe(false);
     expect(res.error.code).toBe("insufficient_balance");
-    expect(walletRepo.wallets.get("rider:rider-1")!.balance).toBe(10);
+    expect(walletRepo.wallets.get("rider:rider-1")?.balance).toBe(10);
   });
 
   test("فشل عند محفظة مجمدة", async () => {
@@ -281,7 +296,7 @@ describe("payRide — خصم من المحفظة", () => {
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
     // خصم واحد فقط: 500 - 100 = 400
-    expect(walletRepo.wallets.get("rider:rider-1")!.balance).toBe(400);
+    expect(walletRepo.wallets.get("rider:rider-1")?.balance).toBe(400);
   });
 
   test("مبلغ صفري أو سالب → invalid_amount", async () => {
@@ -382,11 +397,17 @@ describe("payRide — دفع عبر البوابة (بطاقة / STC Pay)", () =
     walletRepo.wallets.set("rider:rider-1", { id: "w1", balance: 200, pendingBalance: 0, frozen: false });
     const walletService = new WalletService(walletRepo);
     const registry = new PaymentGatewayRegistry();
-    registry.register(new FakeGateway("mada", {
-      gateway: "mada",
-      paymentId: "p1",
-      status: "succeeded",
-    }, true)); // يرمي دائماً
+    registry.register(
+      new FakeGateway(
+        "mada",
+        {
+          gateway: "mada",
+          paymentId: "p1",
+          status: "succeeded",
+        },
+        true,
+      ),
+    ); // يرمي دائماً
     const paymentService = new PaymentService(new FakePaymentRepository(), walletService, registry);
 
     const system: BotsFinancials = {
@@ -464,9 +485,9 @@ describe("payRide — تحقق من التفاصيل الممررة للنظام
     });
 
     expect(captured).not.toBeNull();
-    expect(captured!.ownerId).toBe("rider-1");
-    expect(captured!.ownerType).toBe("rider");
-    expect(captured!.description).toContain("ride-99");
+    expect(captured?.ownerId).toBe("rider-1");
+    expect(captured?.ownerType).toBe("rider");
+    expect(captured?.description).toContain("ride-99");
   });
 
   test("الدفع بالبطاقة يمر payerType=rider و purpose=ride_payment", async () => {
@@ -502,9 +523,9 @@ describe("payRide — تحقق من التفاصيل الممررة للنظام
     });
 
     expect(captured).not.toBeNull();
-    expect(captured!.purpose).toBe("ride_payment");
-    expect(captured!.payerId).toBe("rider-1");
-    expect(captured!.payerType).toBe("rider");
-    expect(captured!.gateway).toBe("mada");
+    expect(captured?.purpose).toBe("ride_payment");
+    expect(captured?.payerId).toBe("rider-1");
+    expect(captured?.payerType).toBe("rider");
+    expect(captured?.gateway).toBe("mada");
   });
 });

@@ -40,7 +40,7 @@ export class Emergency extends AggregateRoot<string> {
 }
 
 // Fraud detection types
-export type FraudIndicator = 
+export type FraudIndicator =
   | "multiple_accounts"
   | "fake_rides"
   | "payment_fraud"

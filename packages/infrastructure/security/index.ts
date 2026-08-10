@@ -3,7 +3,7 @@
  * HMAC, Rate Limiting, IP Allowlist, Field Encryption
  */
 
-import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 // --- HMAC Signature Verification ---
 
@@ -34,7 +34,7 @@ export class SlidingWindowRateLimiter {
   constructor(
     private store: RateLimitStore,
     private maxRequests: number,
-    private windowSeconds: number
+    private windowSeconds: number,
   ) {}
 
   async check(key: string): Promise<{ allowed: boolean; remaining: number; resetIn: number }> {
@@ -66,12 +66,7 @@ export class IpAllowlist {
 }
 
 // --- Telegram IP Ranges (official) ---
-export const TELEGRAM_IP_RANGES = [
-  "149.154.160.0/20",
-  "91.108.4.0/22",
-  "91.108.56.0/22",
-  "91.108.8.0/22",
-];
+export const TELEGRAM_IP_RANGES = ["149.154.160.0/20", "91.108.4.0/22", "91.108.56.0/22", "91.108.8.0/22"];
 
 // --- Field Encryption ---
 

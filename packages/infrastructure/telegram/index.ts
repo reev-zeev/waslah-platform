@@ -11,7 +11,7 @@
  * - deleteMessage / editMessageText: تحديث الرسائل
  */
 
-import { Bot, InlineKeyboard, Keyboard, webhookCallback, type Context } from "grammy";
+import { Bot, type Context, InlineKeyboard, Keyboard, webhookCallback } from "grammy";
 
 export interface TelegramMessage {
   chatId: number | string;
@@ -31,11 +31,13 @@ export interface TelegramButton {
 
 /** لوحة أزرار سطرية (Inline Keyboard) — تقبل صفوفاً أو صفاً واحداً */
 export function inlineKeyboard(buttons: TelegramButton[][] | TelegramButton[]): object {
-  const rows: TelegramButton[][] = Array.isArray(buttons[0]) ? (buttons as TelegramButton[][]) : [buttons as TelegramButton[]];
+  const rows: TelegramButton[][] = Array.isArray(buttons[0])
+    ? (buttons as TelegramButton[][])
+    : [buttons as TelegramButton[]];
   const kb = new InlineKeyboard();
   rows.forEach((row, i) => {
     if (i > 0) kb.row();
-    row.forEach(btn => {
+    for (const btn of row) {
       if (btn.url) {
         kb.url(btn.text, btn.url);
       } else if (btn.requestLocation) {
@@ -43,7 +45,7 @@ export function inlineKeyboard(buttons: TelegramButton[][] | TelegramButton[]): 
       } else {
         kb.text(btn.text, btn.callbackData ?? `btn_${Date.now()}`);
       }
-    });
+    }
   });
   return kb;
 }
@@ -53,10 +55,10 @@ export function replyKeyboard(buttons: Array<Array<string | TelegramButton>>, re
   const kb = new Keyboard();
   buttons.forEach((row, i) => {
     if (i > 0) kb.row();
-    row.forEach(item => {
+    for (const item of row) {
       const text = typeof item === "string" ? item : item.text;
       kb.text(text);
-    });
+    }
   });
   return kb.resized(resize);
 }
@@ -114,7 +116,12 @@ export class TelegramBot {
   }
 
   /** تعديل نص رسالة */
-  async editMessageText(chatId: number | string, messageId: number, text: string, parseMode: "HTML" | "Markdown" = "HTML"): Promise<boolean> {
+  async editMessageText(
+    chatId: number | string,
+    messageId: number,
+    text: string,
+    parseMode: "HTML" | "Markdown" = "HTML",
+  ): Promise<boolean> {
     try {
       await this.bot.api.editMessageText(chatId, messageId, text, { parse_mode: parseMode });
       return true;
@@ -200,9 +207,7 @@ export class TelegramBot {
 // GrammYBot — غلاف مباشر فوق grammY لاستخدام محولات البوت
 // ============================================================
 
-export interface BotUpdateHandler {
-  (update: unknown): Promise<void> | void;
-}
+export type BotUpdateHandler = (update: unknown) => Promise<void> | void;
 
 /**
  * بوت grammY مع معالج تحديثات بسيط — يستقبل Webhook

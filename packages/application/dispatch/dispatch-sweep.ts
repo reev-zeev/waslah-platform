@@ -10,18 +10,20 @@
  * الأمان: يستخدم SKIP LOCKED لمنع تعارض العمال المتزامنين
  */
 
-import { success, type Result } from "@waslah/shared/result/index.js";
-import { AIDispatchEngine } from "./ai-dispatch.js";
+import { type Result, success } from "@waslah/shared/result/index.js";
+import type { AIDispatchEngine } from "./ai-dispatch.js";
 
 export interface SweepRepository {
-  claimDueOffers(limit: number): Promise<Array<{
-    offerId: string;
-    rideId: string;
-    driverId: string;
-    wave: number;
-    distanceKm: number | null;
-    etaMinutes: number | null;
-  }>>;
+  claimDueOffers(limit: number): Promise<
+    Array<{
+      offerId: string;
+      rideId: string;
+      driverId: string;
+      wave: number;
+      distanceKm: number | null;
+      etaMinutes: number | null;
+    }>
+  >;
   getOfferContext(offerId: string): Promise<{
     driverTelegramId: number;
     driverStatus: string;
@@ -32,7 +34,9 @@ export interface SweepRepository {
     suggestedFare?: number;
   } | null>;
   expireStaleRides(olderThanSeconds: number): Promise<Array<{ rideId: string; riderTelegramId: number }>>;
-  getSuspiciousRides(limit: number): Promise<Array<{ rideId: string; riderId: string; riderTelegramId: number; serviceType: string }>>;
+  getSuspiciousRides(
+    limit: number,
+  ): Promise<Array<{ rideId: string; riderId: string; riderTelegramId: number; serviceType: string }>>;
   getHotZones(limit: number): Promise<Array<{ zone: string; lat: number; lng: number; historicalDemand: number[] }>>;
   notifyDriver(telegramId: number, message: string, buttons?: unknown[]): Promise<boolean>;
   notifyRider(telegramId: number, message: string, buttons?: unknown[]): Promise<boolean>;
@@ -59,7 +63,7 @@ export class DispatchSweep {
   constructor(
     private repo: SweepRepository,
     private aiEngine: AIDispatchEngine,
-    private options: DispatchSweepOptions = {}
+    private options: DispatchSweepOptions = {},
   ) {}
 
   /**
@@ -105,11 +109,9 @@ export class DispatchSweep {
     // ============ 2. Expire stale rides ============
     const expired = await this.repo.expireStaleRides(staleAfterSeconds);
     for (const row of expired) {
-      await this.repo.notifyRider(
-        row.riderTelegramId,
-        "⌛️ لم نجد سائقاً متاحاً الآن. جرّب مرة أخرى بعد قليل.",
-        [[{ text: "🔁 إعادة الطلب", callbackData: "new_ride" }]]
-      );
+      await this.repo.notifyRider(row.riderTelegramId, "⌛️ لم نجد سائقاً متاحاً الآن. جرّب مرة أخرى بعد قليل.", [
+        [{ text: "🔁 إعادة الطلب", callbackData: "new_ride" }],
+      ]);
     }
 
     // ============ 3. Fraud screening on suspicious rides ============
@@ -117,7 +119,7 @@ export class DispatchSweep {
       try {
         const suspicious = await this.repo.getSuspiciousRides(20);
         for (const ride of suspicious) {
-          const result = await this.aiEngine["preDispatchFraudCheck"]({
+          const result = await this.aiEngine.preDispatchFraudCheck({
             rideId: ride.rideId,
             riderId: ride.riderId,
             riderTelegramId: ride.riderTelegramId,
@@ -143,7 +145,7 @@ export class DispatchSweep {
         if (zones.length > 0) {
           const result = await this.aiEngine.proactiveFleetRepositioning({
             cityId: "default",
-            zones: zones.map(z => ({
+            zones: zones.map((z) => ({
               name: z.zone,
               lat: z.lat,
               lng: z.lng,

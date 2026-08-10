@@ -31,12 +31,7 @@ export class AnalyticsBot {
   async handleQueryResult(chatId: number, query: string, result: string) {
     await this.bot.sendMessage({
       chatId,
-      text: [
-        "🤖 <b>نتيجة الاستعلام</b>",
-        `📝 سؤالك: "${query}"`,
-        "",
-        result,
-      ].join("\n"),
+      text: ["🤖 <b>نتيجة الاستعلام</b>", `📝 سؤالك: "${query}"`, "", result].join("\n"),
       replyMarkup: inlineKeyboard([
         [{ text: "📥 تصدير", callbackData: "analytics_export" }],
         [{ text: "📊 رسم بياني", callbackData: "analytics_chart" }],
@@ -45,9 +40,15 @@ export class AnalyticsBot {
     });
   }
 
-  async handlePrediction(chatId: number, prediction: {
-    metric: string; value: number; confidence: number; trend: "up" | "down" | "stable"
-  }) {
+  async handlePrediction(
+    chatId: number,
+    prediction: {
+      metric: string;
+      value: number;
+      confidence: number;
+      trend: "up" | "down" | "stable";
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -82,15 +83,18 @@ export class AnalyticsBot {
     });
   }
 
-  async handleDemandForecast(chatId: number, forecast: Array<{
-    hour: string; demand: number; driversNeeded: number
-  }>) {
+  async handleDemandForecast(
+    chatId: number,
+    forecast: Array<{
+      hour: string;
+      demand: number;
+      driversNeeded: number;
+    }>,
+  ) {
     const lines = [
       "🔮 <b>توقعات الطلب (الـ 24 ساعة القادمة)</b>",
       "",
-      ...forecast.map(f =>
-        `• ${f.hour}: طلب ${f.demand} 🚗 يحتاج ${f.driversNeeded} سائق`
-      ),
+      ...forecast.map((f) => `• ${f.hour}: طلب ${f.demand} 🚗 يحتاج ${f.driversNeeded} سائق`),
     ];
 
     await this.bot.sendMessage({
@@ -104,14 +108,21 @@ export class AnalyticsBot {
     });
   }
 
-  async handleFraudInsights(chatId: number, alerts: Array<{
-    type: string; count: number; riskLevel: string; action: string
-  }>) {
+  async handleFraudInsights(
+    chatId: number,
+    alerts: Array<{
+      type: string;
+      count: number;
+      riskLevel: string;
+      action: string;
+    }>,
+  ) {
     const lines = [
       "🚨 <b>مؤشرات الاحتيال</b>",
       "",
-      ...alerts.map(a =>
-        `• ${a.type}: ${a.count} حالة [${a.riskLevel === "high" ? "🔴 عالي" : a.riskLevel === "medium" ? "🟡 متوسط" : "🟢 منخفض"}] → ${a.action}`
+      ...alerts.map(
+        (a) =>
+          `• ${a.type}: ${a.count} حالة [${a.riskLevel === "high" ? "🔴 عالي" : a.riskLevel === "medium" ? "🟡 متوسط" : "🟢 منخفض"}] → ${a.action}`,
       ),
     ];
 
@@ -126,23 +137,36 @@ export class AnalyticsBot {
   }
 
   /** تقرير مالي تفصيلي (مدفوعات + إيرادات حسب الغرض) */
-  async handleFinancialReport(chatId: number, data: {
-    summary: {
-      total: number; succeeded: number; pending: number; failed: number;
-      amountSucceeded: number; amountPending: number;
-    };
-    byGateway: Array<{ gateway: string; count: number; amount: number }>;
-    revenueByPurpose: Array<{ purpose: string; count: number; amount: number }>;
-    recent: Array<{
-      id: string; payerType: string; purpose: string; amount: number; currency: string;
-      gateway: string; status: string; createdAt: Date;
-    }>;
-  }) {
+  async handleFinancialReport(
+    chatId: number,
+    data: {
+      summary: {
+        total: number;
+        succeeded: number;
+        pending: number;
+        failed: number;
+        amountSucceeded: number;
+        amountPending: number;
+      };
+      byGateway: Array<{ gateway: string; count: number; amount: number }>;
+      revenueByPurpose: Array<{ purpose: string; count: number; amount: number }>;
+      recent: Array<{
+        id: string;
+        payerType: string;
+        purpose: string;
+        amount: number;
+        currency: string;
+        gateway: string;
+        status: string;
+        createdAt: Date;
+      }>;
+    },
+  ) {
     const purposeLines = data.revenueByPurpose.length
-      ? data.revenueByPurpose.map(r => `• ${r.purpose}: ${r.count} — ${r.amount.toFixed(2)} ر.س`)
+      ? data.revenueByPurpose.map((r) => `• ${r.purpose}: ${r.count} — ${r.amount.toFixed(2)} ر.س`)
       : "• لا إيرادات بعد";
     const gatewayLines = data.byGateway.length
-      ? data.byGateway.map(g => `• ${g.gateway}: ${g.count} (${g.amount.toFixed(2)} ر.س)`)
+      ? data.byGateway.map((g) => `• ${g.gateway}: ${g.count} (${g.amount.toFixed(2)} ر.س)`)
       : "• لا مدفوعات";
 
     await this.bot.sendMessage({
@@ -162,7 +186,7 @@ export class AnalyticsBot {
         ...purposeLines,
         "",
         "🕒 <b>أحدث المدفوعات:</b>",
-        ...data.recent.slice(0, 5).map(p => `• ${p.purpose} | ${p.amount} ر.س | ${p.gateway} | ${p.status}`),
+        ...data.recent.slice(0, 5).map((p) => `• ${p.purpose} | ${p.amount} ر.س | ${p.gateway} | ${p.status}`),
       ].join("\n"),
       replyMarkup: inlineKeyboard([
         [{ text: "📥 تصدير CSV", callbackData: "analytics_export_financial" }],
@@ -176,7 +200,7 @@ export class AnalyticsBot {
   async handleNLQuery(chatId: number) {
     await this.bot.sendMessage({
       chatId,
-      text: "🤖 <b>استعلام ذكي</b>\n\nاكتب سؤالك بالعربية مباشرة:\n\nمثال:\n• \"كم طلب مكتمل اليوم؟\"\n• \"أعلى 5 سائقين تقييماً\"\n• \"متوسط وقت التوصيل هذا الأسبوع\"\n• \"المناطق الأكثر طلباً\"",
+      text: '🤖 <b>استعلام ذكي</b>\n\nاكتب سؤالك بالعربية مباشرة:\n\nمثال:\n• "كم طلب مكتمل اليوم؟"\n• "أعلى 5 سائقين تقييماً"\n• "متوسط وقت التوصيل هذا الأسبوع"\n• "المناطق الأكثر طلباً"',
     });
   }
 }

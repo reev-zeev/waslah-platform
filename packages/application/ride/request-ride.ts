@@ -3,7 +3,7 @@
  * إنشاء طلب مشوار أو توصيل
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface RequestRideInput {
   riderId: string;
@@ -39,12 +39,15 @@ export interface PricingService {
 }
 
 export interface GeoService {
-  calculateDistance(from: { lat: number; lng: number }, to: { lat: number; lng: number }): Promise<{ km: number; minutes: number }>;
+  calculateDistance(
+    from: { lat: number; lng: number },
+    to: { lat: number; lng: number },
+  ): Promise<{ km: number; minutes: number }>;
 }
 
 export async function requestRide(
   input: RequestRideInput,
-  deps: { rideRepo: RideRepository; pricing?: PricingService; geo?: GeoService }
+  deps: { rideRepo: RideRepository; pricing?: PricingService; geo?: GeoService },
 ): Promise<Result<RequestRideOutput>> {
   // Validate input
   if (!input.pickup.lat || !input.pickup.lng) {

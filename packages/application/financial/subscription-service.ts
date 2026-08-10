@@ -9,8 +9,8 @@
  * التجديد التلقائي: جولة دورية → فاتورة جديدة → دفع متكرر → تمديد الاشتراك
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
-import { getPlanPrice, type SubscriptionPlan } from "@waslah/domain/subscription/index.js";
+import { type SubscriptionPlan, getPlanPrice } from "@waslah/domain/subscription/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 import type { InvoiceService } from "./invoice-service.js";
 import type { PaymentService } from "./payment-service.js";
 
@@ -41,7 +41,10 @@ export interface SubscriptionRepo {
     endsAt: Date;
   } | null>;
 
-  getActiveBySubscriber(subscriberId: string, subscriberType: SubscriberType): Promise<{
+  getActiveBySubscriber(
+    subscriberId: string,
+    subscriberType: SubscriberType,
+  ): Promise<{
     id: string;
     plan: string;
     priceSar: number;
@@ -50,15 +53,21 @@ export interface SubscriptionRepo {
   } | null>;
 
   /** Subscriptions expiring within a window (candidates for auto-renew) */
-  getExpiring(from: Date, to: Date, limit?: number): Promise<Array<{
-    id: string;
-    subscriberId: string;
-    subscriberType: SubscriberType;
-    plan: string;
-    priceSar: number;
-    autoRenew: boolean;
-    endsAt: Date;
-  }>>;
+  getExpiring(
+    from: Date,
+    to: Date,
+    limit?: number,
+  ): Promise<
+    Array<{
+      id: string;
+      subscriberId: string;
+      subscriberType: SubscriberType;
+      plan: string;
+      priceSar: number;
+      autoRenew: boolean;
+      endsAt: Date;
+    }>
+  >;
 
   /** Stored default payment method for auto-charge */
   getSavedPaymentMethod(subscriberId: string): Promise<{
@@ -77,9 +86,12 @@ export interface SubscriptionRepo {
 /** Months per billing cycle */
 export function cycleMonths(cycle: BillingCycle): number {
   switch (cycle) {
-    case "monthly": return 1;
-    case "quarterly": return 3;
-    case "yearly": return 12;
+    case "monthly":
+      return 1;
+    case "quarterly":
+      return 3;
+    case "yearly":
+      return 12;
   }
 }
 
@@ -92,7 +104,7 @@ export class SubscriptionService {
   constructor(
     private repo: SubscriptionRepo,
     private invoiceService: InvoiceService,
-    private paymentService: PaymentService
+    private paymentService: PaymentService,
   ) {}
 
   // ============================================================
@@ -108,13 +120,15 @@ export class SubscriptionService {
     returnUrl?: string;
     customer?: { email?: string; phone?: string; name?: string };
     idempotencyKey: string;
-  }): Promise<Result<{
-    subscriptionId: string;
-    invoiceId: string;
-    invoiceNumber: string;
-    total: number;
-    payment: { gateway: string; paymentId: string; clientSecret?: string; approvalUrl?: string; status: string };
-  }>> {
+  }): Promise<
+    Result<{
+      subscriptionId: string;
+      invoiceId: string;
+      invoiceNumber: string;
+      total: number;
+      payment: { gateway: string; paymentId: string; clientSecret?: string; approvalUrl?: string; status: string };
+    }>
+  > {
     const cycle = params.billingCycle ?? "monthly";
     const autoRenew = params.autoRenew ?? true;
     const monthlyPrice = planMonthlyPrice(params.plan);
@@ -205,12 +219,14 @@ export class SubscriptionService {
   // ============================================================
   // Auto-renewal sweep (recurring billing) — run daily
   // ============================================================
-  async processRenewals(now: Date = new Date()): Promise<Result<{
-    due: number;
-    renewed: number;
-    charged: number;
-    expired: number;
-  }>> {
+  async processRenewals(now: Date = new Date()): Promise<
+    Result<{
+      due: number;
+      renewed: number;
+      charged: number;
+      expired: number;
+    }>
+  > {
     // Window: subscriptions expiring in the next 3 days
     const from = now;
     const to = new Date(now.getTime() + 3 * 24 * 3600_000);
@@ -237,7 +253,10 @@ export class SubscriptionService {
         priceSar: sub.priceSar,
         months: cycleMonths(cycle),
       });
-      if (!invoice.ok) { expired++; continue; }
+      if (!invoice.ok) {
+        expired++;
+        continue;
+      }
 
       // Auto-charge with saved payment method (if any)
       const saved = await this.repo.getSavedPaymentMethod(sub.subscriberId);
@@ -290,10 +309,15 @@ export class SubscriptionService {
   // ============================================================
   // Plan change (upgrade/downgrade) — prorated invoice on upgrade
   // ============================================================
-  async changePlan(subscriptionId: string, newPlan: SubscriptionPlan): Promise<Result<{
-    newPrice: number;
-    invoiceId?: string;
-  }>> {
+  async changePlan(
+    subscriptionId: string,
+    newPlan: SubscriptionPlan,
+  ): Promise<
+    Result<{
+      newPrice: number;
+      invoiceId?: string;
+    }>
+  > {
     const sub = await this.repo.getSubscription(subscriptionId);
     if (!sub) return failure("subscription_not_found", "الاشتراك غير موجود");
 

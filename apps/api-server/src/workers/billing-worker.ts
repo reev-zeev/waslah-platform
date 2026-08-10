@@ -56,7 +56,7 @@ export class BillingWorker {
         const r = result.value;
         console.log(
           `[billing-worker] due=${r.due} renewed=${r.renewed} ` +
-          `charged=${r.charged} expired=${r.expired} took=${Date.now() - started}ms`
+            `charged=${r.charged} expired=${r.expired} took=${Date.now() - started}ms`,
         );
       } else {
         console.error("[billing-worker] renewal sweep failed:", result.error.message);

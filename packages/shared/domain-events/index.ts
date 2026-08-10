@@ -31,11 +31,11 @@ export class EventBus {
     const allHandlers = [...handlers, ...this.fallbackHandlers];
 
     await Promise.allSettled(
-      allHandlers.map(h =>
-        h(event).catch(err => {
+      allHandlers.map((h) =>
+        h(event).catch((err) => {
           console.error(`[EventBus] Handler failed for ${event.eventName}:`, err);
-        })
-      )
+        }),
+      ),
     );
   }
 

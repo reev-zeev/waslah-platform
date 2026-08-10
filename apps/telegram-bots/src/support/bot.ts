@@ -28,9 +28,16 @@ export class SupportBot {
     });
   }
 
-  async handleNewTicket(chatId: number, ticket: {
-    id: string; requesterName: string; subject: string; priority: string; rideId?: string
-  }) {
+  async handleNewTicket(
+    chatId: number,
+    ticket: {
+      id: string;
+      requesterName: string;
+      subject: string;
+      priority: string;
+      rideId?: string;
+    },
+  ) {
     const priorityEmoji = ticket.priority === "critical" ? "🔴" : ticket.priority === "high" ? "🟠" : "🟡";
 
     await this.bot.sendMessage({
@@ -41,27 +48,35 @@ export class SupportBot {
         `📋 الموضوع: ${ticket.subject}`,
         `🏷️ الأولوية: ${ticket.priority}`,
         ticket.rideId ? `🚗 معرف الرحلة: ${ticket.rideId}` : "",
-      ].filter(Boolean).join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       replyMarkup: inlineKeyboard([
         [
           { text: "✅ استلام التذكرة", callbackData: `ticket_claim:${ticket.id}` },
           { text: "🔀 تحويل", callbackData: `ticket_forward:${ticket.id}` },
         ],
-        [
-          { text: "🔒 إغلاق", callbackData: `ticket_close:${ticket.id}` },
-        ],
+        [{ text: "🔒 إغلاق", callbackData: `ticket_close:${ticket.id}` }],
       ]),
     });
   }
 
-  async handleTicketList(chatId: number, tickets: Array<{
-    id: string; subject: string; priority: string; status: string; createdAt: string
-  }>) {
+  async handleTicketList(
+    chatId: number,
+    tickets: Array<{
+      id: string;
+      subject: string;
+      priority: string;
+      status: string;
+      createdAt: string;
+    }>,
+  ) {
     const lines = [
       "🎫 <b>قائمة التذاكر</b>",
       "",
-      ...tickets.map(t =>
-        `• #${t.id.slice(0, 8)} [${t.priority === "critical" ? "🔴" : t.priority === "high" ? "🟠" : "🟡"}] ${t.subject} — ${t.status === "open" ? "📂 مفتوحة" : t.status === "in_progress" ? "🔄 قيد المعالجة" : "✅ مغلقة"}`
+      ...tickets.map(
+        (t) =>
+          `• #${t.id.slice(0, 8)} [${t.priority === "critical" ? "🔴" : t.priority === "high" ? "🟠" : "🟡"}] ${t.subject} — ${t.status === "open" ? "📂 مفتوحة" : t.status === "in_progress" ? "🔄 قيد المعالجة" : "✅ مغلقة"}`,
       ),
     ];
 
@@ -77,9 +92,16 @@ export class SupportBot {
     });
   }
 
-  async handleDispute(chatId: number, dispute: {
-    id: string; rideId: string; parties: string[]; issue: string; amount?: number
-  }) {
+  async handleDispute(
+    chatId: number,
+    dispute: {
+      id: string;
+      rideId: string;
+      parties: string[];
+      issue: string;
+      amount?: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -90,7 +112,9 @@ export class SupportBot {
         dispute.amount ? `💰 المبلغ: ${dispute.amount} ر.س` : "",
         "",
         "الإجراءات المتاحة:",
-      ].filter(Boolean).join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       replyMarkup: inlineKeyboard([
         [{ text: "💬 التواصل مع العميل", callbackData: `dispute_contact_rider:${dispute.id}` }],
         [{ text: "💬 التواصل مع السائق", callbackData: `dispute_contact_driver:${dispute.id}` }],
@@ -116,9 +140,15 @@ export class SupportBot {
     });
   }
 
-  async handleStatistics(chatId: number, stats: {
-    open: number; inProgress: number; resolvedToday: number; avgResponse: number
-  }) {
+  async handleStatistics(
+    chatId: number,
+    stats: {
+      open: number;
+      inProgress: number;
+      resolvedToday: number;
+      avgResponse: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -136,9 +166,7 @@ export class SupportBot {
     await this.bot.sendMessage({
       chatId,
       text: `💬 <b>التواصل عبر البوت</b>\n\nأنت تتحدث مع ${otherParty}\nالرحلة: #${rideId.slice(0, 8)}\n\n<i>ملاحظة: الأرقام مخفية — يتم التواصل عبر قناة مؤقتة تنتهي بعد ساعة من انتهاء الرحلة.</i>`,
-      replyMarkup: inlineKeyboard([
-        [{ text: "🔇 إنهاء المحادثة", callbackData: `relay_end:${rideId}` }],
-      ]),
+      replyMarkup: inlineKeyboard([[{ text: "🔇 إنهاء المحادثة", callbackData: `relay_end:${rideId}` }]]),
     });
   }
 }

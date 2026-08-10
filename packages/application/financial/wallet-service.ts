@@ -3,10 +3,13 @@
  * إدارة الأرصدة، الإيداعات، السحوبات، والتسويات
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface WalletRepository {
-  getWallet(ownerId: string, ownerType: string): Promise<{ id: string; balance: number; pendingBalance: number; frozen: boolean } | null>;
+  getWallet(
+    ownerId: string,
+    ownerType: string,
+  ): Promise<{ id: string; balance: number; pendingBalance: number; frozen: boolean } | null>;
   createWallet(ownerId: string, ownerType: string): Promise<{ id: string }>;
   creditWallet(walletId: string, amount: number): Promise<void>;
   debitWallet(walletId: string, amount: number): Promise<boolean>;
@@ -44,7 +47,8 @@ export class WalletService {
     const existing = await this.repo.getTransaction(params.idempotencyKey);
     if (existing) {
       const wallet = await this.repo.getWallet(params.ownerId, params.ownerType);
-      return success({ walletId: wallet!.id, balance: wallet!.balance });
+      if (!wallet) return failure("no_wallet", "لا توجد محفظة لهذا المستخدم");
+      return success({ walletId: wallet.id, balance: wallet.balance });
     }
 
     let wallet = await this.repo.getWallet(params.ownerId, params.ownerType);
@@ -84,7 +88,8 @@ export class WalletService {
     const existing = await this.repo.getTransaction(params.idempotencyKey);
     if (existing) {
       const wallet = await this.repo.getWallet(params.ownerId, params.ownerType);
-      return success({ walletId: wallet!.id, balance: wallet!.balance });
+      if (!wallet) return failure("no_wallet", "لا توجد محفظة لهذا المستخدم");
+      return success({ walletId: wallet.id, balance: wallet.balance });
     }
 
     const wallet = await this.repo.getWallet(params.ownerId, params.ownerType);
@@ -135,12 +140,17 @@ export class WalletService {
   }
 
   /** Get wallet balance */
-  async getBalance(ownerId: string, ownerType: string): Promise<Result<{
-    balance: number;
-    pendingBalance: number;
-    totalDeposited: number;
-    totalWithdrawn: number;
-  }>> {
+  async getBalance(
+    ownerId: string,
+    ownerType: string,
+  ): Promise<
+    Result<{
+      balance: number;
+      pendingBalance: number;
+      totalDeposited: number;
+      totalWithdrawn: number;
+    }>
+  > {
     const wallet = await this.repo.getWallet(ownerId, ownerType);
     if (!wallet) {
       return success({ balance: 0, pendingBalance: 0, totalDeposited: 0, totalWithdrawn: 0 });

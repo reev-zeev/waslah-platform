@@ -46,16 +46,14 @@ export interface DispatchResult {
   timestamp: Date;
 }
 
-export function calculateDriverScore(
-  driver: {
-    distanceKm: number;
-    ratingAvg: number;
-    acceptanceRate: number;
-    isSubscribed: boolean;
-    preferredAreas: string[];
-    pickupArea: string;
-  }
-): number {
+export function calculateDriverScore(driver: {
+  distanceKm: number;
+  ratingAvg: number;
+  acceptanceRate: number;
+  isSubscribed: boolean;
+  preferredAreas: string[];
+  pickupArea: string;
+}): number {
   let score = 0;
 
   // Distance score (closer = better)
@@ -73,7 +71,7 @@ export function calculateDriverScore(
 
   // Preferred area bonus
   const area = driver.pickupArea.toLowerCase();
-  if (driver.preferredAreas.some(p => area.includes(p) || p.includes(area))) {
+  if (driver.preferredAreas.some((p) => area.includes(p) || p.includes(area))) {
     score += 80;
   }
 

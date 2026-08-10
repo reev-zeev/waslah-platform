@@ -5,13 +5,13 @@
 
 import { describe, expect, test } from "bun:test";
 import {
-  Ride,
   RIDE_TRANSITIONS,
+  Ride,
+  type RideData,
   TERMINAL_STATUSES,
   canTransition,
   isActive,
   isTerminal,
-  type RideData,
 } from "../../packages/domain/ride/index.js";
 
 function makeRide(overrides: Partial<RideData> = {}): Ride {

@@ -4,7 +4,7 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
-import { BotsFinancialAdapter } from "../shared/bots-financials.js";
+import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class DriverBot {
   private bot: TelegramBot;
@@ -83,7 +83,7 @@ export class DriverBot {
 
     await this.bot.sendMessage({
       chatId,
-      text: `🚗 <b>أهلاً بك في بوت سائق وُصلة</b>\n\n✅ اشتراك شهري ثابت — 0% عمولة\n🚀 استقبل المشاوير والتوصيل\n💰 احتفظ بـ 100% من أرباحك`,
+      text: "🚗 <b>أهلاً بك في بوت سائق وُصلة</b>\n\n✅ اشتراك شهري ثابت — 0% عمولة\n🚀 استقبل المشاوير والتوصيل\n💰 احتفظ بـ 100% من أرباحك",
       replyMarkup: kb,
     });
   }
@@ -91,7 +91,7 @@ export class DriverBot {
   private async startRegistration(chatId: number): Promise<void> {
     await this.bot.sendMessage({
       chatId,
-      text: `📝 <b>تسجيل سائق جديد</b>\n\nيرجى إرسال البيانات التالية:\n\n1️⃣ الاسم الكامل\n2️⃣ رقم الجوال\n3️⃣ المدينة\n4️⃣ موديل السيارة ورقم اللوحة`,
+      text: "📝 <b>تسجيل سائق جديد</b>\n\nيرجى إرسال البيانات التالية:\n\n1️⃣ الاسم الكامل\n2️⃣ رقم الجوال\n3️⃣ المدينة\n4️⃣ موديل السيارة ورقم اللوحة",
     });
   }
 
@@ -188,7 +188,7 @@ export class DriverBot {
     ]);
     await this.bot.sendMessage({
       chatId,
-      text: `💰 <b>باقات الاشتراك</b>\n\n🚗 <b>مشاوير فقط:</b> 250 ريال/شهر\n📦 <b>توصيل فقط:</b> 250 ريال/شهر\n🔄 <b>مزدوج:</b> 400 ريال/شهر\n🎁 <b>أول شهر مجاني!</b>\n\n<i>اشتراك ثابت — لا عمولات على الطلبات</i>`,
+      text: "💰 <b>باقات الاشتراك</b>\n\n🚗 <b>مشاوير فقط:</b> 250 ريال/شهر\n📦 <b>توصيل فقط:</b> 250 ريال/شهر\n🔄 <b>مزدوج:</b> 400 ريال/شهر\n🎁 <b>أول شهر مجاني!</b>\n\n<i>اشتراك ثابت — لا عمولات على الطلبات</i>",
       replyMarkup: kb,
     });
   }
@@ -235,7 +235,7 @@ export class DriverBot {
       const kb = inlineKeyboard([{ text: "🔗 إتمام الدفع", url: payment.approvalUrl }]);
       await this.bot.sendMessage({ chatId, text: msg, replyMarkup: kb });
     } else {
-      msg += `<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>`;
+      msg += "<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>";
       await this.bot.sendMessage({ chatId, text: msg });
     }
   }
@@ -243,7 +243,7 @@ export class DriverBot {
   private async showEarnings(chatId: number, telegramId: number): Promise<void> {
     await this.bot.sendMessage({
       chatId,
-      text: `📊 <b>أرباحك</b>\n\n💰 إجمالي الأرباح: — ريال\n📦 عدد الرحلات: —\n⭐ التقييم: —\n📅 الاشتراك: —`,
+      text: "📊 <b>أرباحك</b>\n\n💰 إجمالي الأرباح: — ريال\n📦 عدد الرحلات: —\n⭐ التقييم: —\n📅 الاشتراك: —",
     });
   }
 

@@ -32,23 +32,38 @@ export class AdminBot {
   }
 
   /** عرض تقرير المدفوعات (إجمالي / ناجحة / معلقة / فاشلة + حسب البوابة) */
-  async handlePaymentsReport(chatId: number, data: {
-    summary: {
-      total: number; succeeded: number; pending: number; failed: number; refunded: number;
-      amountSucceeded: number; amountPending: number;
-      byGateway: Array<{ gateway: string; count: number; amount: number }>;
-    };
-    recent: Array<{
-      id: string; payerType: string; purpose: string; amount: number; currency: string;
-      gateway: string; status: string; createdAt: Date;
-    }>;
-  }) {
+  async handlePaymentsReport(
+    chatId: number,
+    data: {
+      summary: {
+        total: number;
+        succeeded: number;
+        pending: number;
+        failed: number;
+        refunded: number;
+        amountSucceeded: number;
+        amountPending: number;
+        byGateway: Array<{ gateway: string; count: number; amount: number }>;
+      };
+      recent: Array<{
+        id: string;
+        payerType: string;
+        purpose: string;
+        amount: number;
+        currency: string;
+        gateway: string;
+        status: string;
+        createdAt: Date;
+      }>;
+    },
+  ) {
     const gatewayLines = data.summary.byGateway.length
-      ? data.summary.byGateway.map(g => `• ${g.gateway}: ${g.count} عملية — ${g.amount.toFixed(2)} ر.س`)
+      ? data.summary.byGateway.map((g) => `• ${g.gateway}: ${g.count} عملية — ${g.amount.toFixed(2)} ر.س`)
       : "• لا توجد مدفوعات بعد";
-  const recentLines = data.recent.length
-      ? data.recent.slice(0, 5).map(p =>
-          `• ${p.purpose} | ${p.payerType} | ${p.amount} ر.س | ${p.gateway} | ${p.status}`)
+    const recentLines = data.recent.length
+      ? data.recent
+          .slice(0, 5)
+          .map((p) => `• ${p.purpose} | ${p.payerType} | ${p.amount} ر.س | ${p.gateway} | ${p.status}`)
       : "• لا مدفوعات حديثة";
 
     await this.bot.sendMessage({
@@ -77,21 +92,36 @@ export class AdminBot {
   }
 
   /** عرض تقرير الاشتراكات (نشط / تجريبي / إيرادات متكررة / حسب الباقة) */
-  async handleSubscriptionsReport(chatId: number, data: {
-    active: number; trial: number; pending: number; expired: number; cancelled: number;
-    mrr: number;
-    byPlan: Array<{ plan: string; count: number; amount: number }>;
-    recentActive: Array<{
-      id: string; ownerType: string; plan: string; priceSar: number;
-      billingCycle: string; endsAt: Date;
-    }>;
-  }) {
+  async handleSubscriptionsReport(
+    chatId: number,
+    data: {
+      active: number;
+      trial: number;
+      pending: number;
+      expired: number;
+      cancelled: number;
+      mrr: number;
+      byPlan: Array<{ plan: string; count: number; amount: number }>;
+      recentActive: Array<{
+        id: string;
+        ownerType: string;
+        plan: string;
+        priceSar: number;
+        billingCycle: string;
+        endsAt: Date;
+      }>;
+    },
+  ) {
     const planLines = data.byPlan.length
-      ? data.byPlan.map(p => `• ${p.plan}: ${p.count} اشتراك — ${p.amount.toFixed(2)} ر.س`)
+      ? data.byPlan.map((p) => `• ${p.plan}: ${p.count} اشتراك — ${p.amount.toFixed(2)} ر.س`)
       : "• لا اشتراكات نشطة";
     const activeLines = data.recentActive.length
-      ? data.recentActive.slice(0, 5).map(s =>
-          `• ${s.ownerType} | ${s.plan} | ${s.priceSar} ر.س/${s.billingCycle} | حتى ${s.endsAt.toISOString().slice(0, 10)}`)
+      ? data.recentActive
+          .slice(0, 5)
+          .map(
+            (s) =>
+              `• ${s.ownerType} | ${s.plan} | ${s.priceSar} ر.س/${s.billingCycle} | حتى ${s.endsAt.toISOString().slice(0, 10)}`,
+          )
       : "• لا مشتركين نشطين";
 
     await this.bot.sendMessage({
@@ -121,10 +151,19 @@ export class AdminBot {
     });
   }
 
-  async handleDashboard(chatId: number, data: {
-    totalUsers: number; totalDrivers: number; totalRides: number; revenue: number;
-    activeDrivers: number; pendingKyc: number; openTickets: number; satisfaction: number
-  }) {
+  async handleDashboard(
+    chatId: number,
+    data: {
+      totalUsers: number;
+      totalDrivers: number;
+      totalRides: number;
+      revenue: number;
+      activeDrivers: number;
+      pendingKyc: number;
+      openTickets: number;
+      satisfaction: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -205,9 +244,16 @@ export class AdminBot {
     });
   }
 
-  async handleDriverVerification(chatId: number, driver: {
-    id: string; name: string; phone: string; carModel: string; carPlate: string
-  }) {
+  async handleDriverVerification(
+    chatId: number,
+    driver: {
+      id: string;
+      name: string;
+      phone: string;
+      carModel: string;
+      carPlate: string;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

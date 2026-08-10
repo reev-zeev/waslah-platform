@@ -28,14 +28,22 @@ export class OperationsBot {
     });
   }
 
-  async handleLiveOrders(chatId: number, orders: Array<{
-    id: string; type: string; status: string; driver?: string; elapsed: string
-  }>) {
+  async handleLiveOrders(
+    chatId: number,
+    orders: Array<{
+      id: string;
+      type: string;
+      status: string;
+      driver?: string;
+      elapsed: string;
+    }>,
+  ) {
     const lines = [
       "📋 <b>الطلبات الحية</b>",
       "",
-      ...orders.map(o =>
-        `• #${o.id.slice(0, 8)} [${o.type === "ride" ? "🚖 مشوار" : "📦 توصيل"}] ${o.status === "dispatching" ? "🔍 بحث عن سائق" : o.status === "matched" ? "✅ تم التوزيع" : o.status === "in_progress" ? "🔄 قيد التنفيذ" : o.status} ${o.driver ? `— ${o.driver}` : ""} — ${o.elapsed}`
+      ...orders.map(
+        (o) =>
+          `• #${o.id.slice(0, 8)} [${o.type === "ride" ? "🚖 مشوار" : "📦 توصيل"}] ${o.status === "dispatching" ? "🔍 بحث عن سائق" : o.status === "matched" ? "✅ تم التوزيع" : o.status === "in_progress" ? "🔄 قيد التنفيذ" : o.status} ${o.driver ? `— ${o.driver}` : ""} — ${o.elapsed}`,
       ),
     ];
 
@@ -49,14 +57,21 @@ export class OperationsBot {
     });
   }
 
-  async handlePeakTime(chatId: number, zones: Array<{
-    name: string; demand: number; available: number; surge: number
-  }>) {
+  async handlePeakTime(
+    chatId: number,
+    zones: Array<{
+      name: string;
+      demand: number;
+      available: number;
+      surge: number;
+    }>,
+  ) {
     const lines = [
       "🔥 <b>أوقات الذروة</b>",
       "",
-      ...zones.map(z =>
-        `• ${z.name}: طلب ${z.demand} | سائقون ${z.available} | ${z.surge > 1 ? `⚡ مضاعف ${z.surge}x` : "عادي"}`
+      ...zones.map(
+        (z) =>
+          `• ${z.name}: طلب ${z.demand} | سائقون ${z.available} | ${z.surge > 1 ? `⚡ مضاعف ${z.surge}x` : "عادي"}`,
       ),
       "",
       "⚠️ المناطق ذات الطلب المرتفع تحتاج تدخلاً.",
@@ -74,15 +89,18 @@ export class OperationsBot {
     });
   }
 
-  async handleIssueReport(chatId: number, issues: Array<{
-    type: string; count: number; trend: "up" | "down" | "stable"
-  }>) {
+  async handleIssueReport(
+    chatId: number,
+    issues: Array<{
+      type: string;
+      count: number;
+      trend: "up" | "down" | "stable";
+    }>,
+  ) {
     const lines = [
       "⚠️ <b>المشاكل والتحديات</b>",
       "",
-      ...issues.map(i =>
-        `• ${i.type}: ${i.count} ${i.trend === "up" ? "⬆️" : i.trend === "down" ? "⬇️" : "➡️"}`
-      ),
+      ...issues.map((i) => `• ${i.type}: ${i.count} ${i.trend === "up" ? "⬆️" : i.trend === "down" ? "⬇️" : "➡️"}`),
     ];
 
     await this.bot.sendMessage({
@@ -109,10 +127,17 @@ export class OperationsBot {
     });
   }
 
-  async handleLiveMetrics(chatId: number, metrics: {
-    activeRides: number; waiting: number; avgEta: number; satisfaction: number;
-    completedLastHour: number; failedLastHour: number
-  }) {
+  async handleLiveMetrics(
+    chatId: number,
+    metrics: {
+      activeRides: number;
+      waiting: number;
+      avgEta: number;
+      satisfaction: number;
+      completedLastHour: number;
+      failedLastHour: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

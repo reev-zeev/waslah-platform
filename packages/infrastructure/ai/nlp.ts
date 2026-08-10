@@ -3,7 +3,7 @@
  * تحليل طلبات العملاء حتى لو كانت مكتوبة بوصف غير دقيق
  */
 
-import { AIGateway, defaultAI } from "./gateway.js";
+import { type AIGateway, defaultAI } from "./gateway.js";
 
 export interface ParsedRequest {
   serviceType: "ride" | "delivery" | "unknown";
@@ -35,17 +35,19 @@ export class NLPParser {
   /** Parse a natural language request into structured data */
   async parseRequest(userMessage: string): Promise<ParsedRequest> {
     const result = await this.ai.askJSON<ParsedRequest>(SYSTEM_PROMPT_PARSE, userMessage);
-    return result || {
-      serviceType: "unknown",
-      confidence: 0,
-    };
+    return (
+      result || {
+        serviceType: "unknown",
+        confidence: 0,
+      }
+    );
   }
 
   /** Extract location from a messy address description */
   async extractLocation(text: string): Promise<string | null> {
     const result = await this.ai.ask(
       "أنت مساعد تحديد مواقع. استخرج اسم المنطقة أو الحي أو المعلم من النص. رد باسم المكان فقط.",
-      text
+      text,
     );
     return result.trim() || null;
   }
@@ -53,22 +55,28 @@ export class NLPParser {
   /** Categorize a product or service description */
   async categorizeProduct(description: string): Promise<string> {
     const categories = [
-      "أطعمة ومشروبات", "ملابس وإكسسوارات", "إلكترونيات",
-      "أدوات منزلية", "كتب وقرطاسية", "هدايا", "خدمات", "أخرى"
+      "أطعمة ومشروبات",
+      "ملابس وإكسسوارات",
+      "إلكترونيات",
+      "أدوات منزلية",
+      "كتب وقرطاسية",
+      "هدايا",
+      "خدمات",
+      "أخرى",
     ];
     const result = await this.ai.ask(
       `صنّف المنتج التالي إلى أحد هذه التصنيفات: ${categories.join("، ")}\nأجب باسم التصنيف فقط.`,
-      description
+      description,
     );
-    const matched = categories.find(c => result.includes(c));
+    const matched = categories.find((c) => result.includes(c));
     return matched || "أخرى";
   }
 
   /** Detect sentiment from user feedback */
   async detectSentiment(text: string): Promise<{ sentiment: "positive" | "negative" | "neutral"; score: number }> {
     const result = await this.ai.askJSON<{ sentiment: string; score: number }>(
-      "حلل المشاعر في النص التالي. رد بـ JSON: { sentiment: \"positive\"|\"negative\"|\"neutral\", score: 0-1 }",
-      text
+      'حلل المشاعر في النص التالي. رد بـ JSON: { sentiment: "positive"|"negative"|"neutral", score: 0-1 }',
+      text,
     );
     return {
       sentiment: (result?.sentiment as any) || "neutral",

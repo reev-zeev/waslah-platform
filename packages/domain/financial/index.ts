@@ -8,11 +8,15 @@ import { AggregateRoot, ValueObject } from "../../shared/kernel/index.js";
 // --- Value Objects ---
 
 export class Money extends ValueObject<{ amount: number; currency: string }> {
-  constructor(amount: number, currency: string = "SAR") {
+  constructor(amount: number, currency = "SAR") {
     super({ amount: Math.round(amount * 100) / 100, currency });
   }
-  get amount(): number { return this._value.amount; }
-  get currency(): string { return this._value.currency; }
+  get amount(): number {
+    return this._value.amount;
+  }
+  get currency(): string {
+    return this._value.currency;
+  }
   add(other: Money): Money {
     if (other.currency !== this.currency) throw new Error("Currency mismatch");
     return new Money(this.amount + other.amount, this.currency);
@@ -28,18 +32,30 @@ export class Money extends ValueObject<{ amount: number; currency: string }> {
 export type WalletType = "driver" | "merchant" | "enterprise" | "platform";
 
 export type TransactionType =
-  | "deposit"          // إيداع
-  | "withdrawal"       // سحب
-  | "subscription"     // اشتراك
-  | "refund"           // استرداد
-  | "commission"       // عمولة
-  | "settlement"       // تسوية
-  | "adjustment"       // تعديل يدوي
-  | "coupon_credit";   // رصيد كوبون
+  | "deposit" // إيداع
+  | "withdrawal" // سحب
+  | "subscription" // اشتراك
+  | "refund" // استرداد
+  | "commission" // عمولة
+  | "settlement" // تسوية
+  | "adjustment" // تعديل يدوي
+  | "coupon_credit"; // رصيد كوبون
 
 export type TransactionStatus = "pending" | "processing" | "completed" | "failed" | "cancelled";
 
-export type PaymentGateway = "stripe" | "mada" | "stcpay" | "applepay" | "googlepay" | "sadad" | "paytabs" | "hyperpay" | "moyasar" | "wallet" | "cash" | "telegram";
+export type PaymentGateway =
+  | "stripe"
+  | "mada"
+  | "stcpay"
+  | "applepay"
+  | "googlepay"
+  | "sadad"
+  | "paytabs"
+  | "hyperpay"
+  | "moyasar"
+  | "wallet"
+  | "cash"
+  | "telegram";
 
 export type InvoiceStatus = "draft" | "issued" | "paid" | "overdue" | "void";
 
@@ -49,8 +65,8 @@ export interface WalletData {
   id: string;
   ownerId: string;
   ownerType: WalletType;
-  balance: number;          // available balance
-  pendingBalance: number;   // pending settlement
+  balance: number; // available balance
+  pendingBalance: number; // pending settlement
   totalDeposited: number;
   totalWithdrawn: number;
   currency: string;
@@ -64,9 +80,15 @@ export class Wallet extends AggregateRoot<string> {
     super(data.id);
   }
 
-  get snapshot(): WalletData { return { ...this.data }; }
-  get balance(): number { return this.data.balance; }
-  get ownerId(): string { return this.data.ownerId; }
+  get snapshot(): WalletData {
+    return { ...this.data };
+  }
+  get balance(): number {
+    return this.data.balance;
+  }
+  get ownerId(): string {
+    return this.data.ownerId;
+  }
 
   credit(amount: number, reason?: string): void {
     if (amount <= 0) throw new Error("Amount must be positive");
@@ -117,7 +139,7 @@ export interface TransactionData {
   currency: string;
   status: TransactionStatus;
   gateway?: PaymentGateway;
-  referenceId?: string;      // external payment reference (e.g. Stripe pi_xxx)
+  referenceId?: string; // external payment reference (e.g. Stripe pi_xxx)
   invoiceId?: string;
   description?: string;
   metadata?: Record<string, unknown>;
@@ -131,10 +153,18 @@ export class Transaction extends AggregateRoot<string> {
     super(data.id);
   }
 
-  get snapshot(): TransactionData { return { ...this.data }; }
-  get amount(): number { return this.data.amount; }
-  get status(): TransactionStatus { return this.data.status; }
-  get referenceId(): string | undefined { return this.data.referenceId; }
+  get snapshot(): TransactionData {
+    return { ...this.data };
+  }
+  get amount(): number {
+    return this.data.amount;
+  }
+  get status(): TransactionStatus {
+    return this.data.status;
+  }
+  get referenceId(): string | undefined {
+    return this.data.referenceId;
+  }
 
   markProcessing(referenceId: string): void {
     this.data.status = "processing";
@@ -148,7 +178,7 @@ export class Transaction extends AggregateRoot<string> {
 
   fail(reason: string): void {
     this.data.status = "failed";
-    this.data.description = (this.data.description ? this.data.description + ". " : "") + reason;
+    this.data.description = (this.data.description ? `${this.data.description}. ` : "") + reason;
   }
 
   cancel(): void {
@@ -160,7 +190,7 @@ export class Transaction extends AggregateRoot<string> {
 
 export interface InvoiceData {
   id: string;
-  invoiceNumber: string;      // e.g. WSL-2026-000123
+  invoiceNumber: string; // e.g. WSL-2026-000123
   payerId: string;
   payerType: "driver" | "merchant" | "enterprise" | "rider";
   subscriptionId?: string;
@@ -183,9 +213,15 @@ export class Invoice extends AggregateRoot<string> {
     super(data.id);
   }
 
-  get snapshot(): InvoiceData { return { ...this.data }; }
-  get total(): number { return this.data.total; }
-  get status(): InvoiceStatus { return this.data.status; }
+  get snapshot(): InvoiceData {
+    return { ...this.data };
+  }
+  get total(): number {
+    return this.data.total;
+  }
+  get status(): InvoiceStatus {
+    return this.data.status;
+  }
 
   markPaid(gateway: PaymentGateway, reference: string): void {
     this.data.status = "paid";
@@ -201,8 +237,13 @@ export class Invoice extends AggregateRoot<string> {
   }
 
   /** Compute invoice totals with VAT (15% Saudi default) */
-  static computeTotals(items: InvoiceData["items"], vatRate = 0.15): {
-    subtotal: number; vatAmount: number; total: number;
+  static computeTotals(
+    items: InvoiceData["items"],
+    vatRate = 0.15,
+  ): {
+    subtotal: number;
+    vatAmount: number;
+    total: number;
   } {
     const subtotal = items.reduce((sum, i) => sum + i.amount, 0);
     const vatAmount = Math.round(subtotal * vatRate * 100) / 100;
@@ -219,7 +260,7 @@ export interface SettlementData {
   periodEnd: Date;
   totalEarnings: number;
   totalFares: number;
-  commissionAmount: number;      // 0 by default (no commission model)
+  commissionAmount: number; // 0 by default (no commission model)
   adjustmentAmount: number;
   netAmount: number;
   status: "pending" | "approved" | "paid";
@@ -234,8 +275,12 @@ export class Settlement extends AggregateRoot<string> {
     super(data.id);
   }
 
-  get snapshot(): SettlementData { return { ...this.data }; }
-  get netAmount(): number { return this.data.netAmount; }
+  get snapshot(): SettlementData {
+    return { ...this.data };
+  }
+  get netAmount(): number {
+    return this.data.netAmount;
+  }
 
   approve(): void {
     this.data.status = "approved";
@@ -275,7 +320,9 @@ export class Coupon extends AggregateRoot<string> {
     super(data.id);
   }
 
-  get code(): string { return this.data.code; }
+  get code(): string {
+    return this.data.code;
+  }
 
   isValid(now: Date = new Date()): boolean {
     return (

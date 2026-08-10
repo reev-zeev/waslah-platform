@@ -4,7 +4,7 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
-import { BotsFinancialAdapter } from "../shared/bots-financials.js";
+import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class ShippingBot {
   private bot: TelegramBot;
@@ -166,7 +166,7 @@ export class ShippingBot {
       const kb = inlineKeyboard([{ text: "🔗 إتمام الدفع", url: payment.approvalUrl }]);
       await this.bot.sendMessage({ chatId, text: msg, replyMarkup: kb });
     } else {
-      msg += `<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>`;
+      msg += "<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>";
       await this.bot.sendMessage({ chatId, text: msg });
     }
   }
@@ -179,10 +179,17 @@ export class ShippingBot {
     });
   }
 
-  async handleNewShipment(chatId: number, shipment: {
-    id: string; origin: string; destination: string; items: string;
-    pickupDate: string; status: string
-  }) {
+  async handleNewShipment(
+    chatId: number,
+    shipment: {
+      id: string;
+      origin: string;
+      destination: string;
+      items: string;
+      pickupDate: string;
+      status: string;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -241,7 +248,9 @@ export class ShippingBot {
         location ? `📍 الموقع الحالي: ${location}` : "",
         "",
         "آخر التحديثات:",
-      ].filter(Boolean).join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       replyMarkup: inlineKeyboard([
         [{ text: "🔄 تحديث", callbackData: `ship_track_refresh:${shipmentId}` }],
         [{ text: "📋 سجل كامل", callbackData: `ship_track_log:${shipmentId}` }],
@@ -263,9 +272,16 @@ export class ShippingBot {
     });
   }
 
-  async handleShippingReport(chatId: number, report: {
-    total: number; inTransit: number; delivered: number; pending: number; avgTime: number
-  }) {
+  async handleShippingReport(
+    chatId: number,
+    report: {
+      total: number;
+      inTransit: number;
+      delivered: number;
+      pending: number;
+      avgTime: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

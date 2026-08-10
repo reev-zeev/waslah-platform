@@ -4,7 +4,7 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
-import { BotsFinancialAdapter } from "../shared/bots-financials.js";
+import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class FleetBot {
   private bot: TelegramBot;
@@ -166,7 +166,7 @@ export class FleetBot {
       const kb = inlineKeyboard([{ text: "🔗 إتمام الدفع", url: payment.approvalUrl }]);
       await this.bot.sendMessage({ chatId, text: msg, replyMarkup: kb });
     } else {
-      msg += `<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>`;
+      msg += "<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>";
       await this.bot.sendMessage({ chatId, text: msg });
     }
   }
@@ -179,14 +179,21 @@ export class FleetBot {
     });
   }
 
-  async handleDriverList(chatId: number, drivers: Array<{
-    name: string; status: string; activeRide: boolean; rating: number
-  }>) {
+  async handleDriverList(
+    chatId: number,
+    drivers: Array<{
+      name: string;
+      status: string;
+      activeRide: boolean;
+      rating: number;
+    }>,
+  ) {
     const lines = [
       "🚗 <b>قائمة السائقين</b>",
       "",
-      ...drivers.map(d =>
-        `• ${d.name} — ${d.status === "online" ? "🟢 متاح" : d.status === "busy" ? "🔴 مشغول" : "⚪ غير متصل"} ${d.activeRide ? "🚗" : ""} ⭐${d.rating.toFixed(1)}`
+      ...drivers.map(
+        (d) =>
+          `• ${d.name} — ${d.status === "online" ? "🟢 متاح" : d.status === "busy" ? "🔴 مشغول" : "⚪ غير متصل"} ${d.activeRide ? "🚗" : ""} ⭐${d.rating.toFixed(1)}`,
       ),
     ];
 
@@ -241,10 +248,16 @@ export class FleetBot {
     });
   }
 
-  async handlePerformanceReport(chatId: number, report: {
-    totalDrivers: number; activeNow: number; completedToday: number;
-    avgRating: number; onTimeRate: number
-  }) {
+  async handlePerformanceReport(
+    chatId: number,
+    report: {
+      totalDrivers: number;
+      activeNow: number;
+      completedToday: number;
+      avgRating: number;
+      onTimeRate: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

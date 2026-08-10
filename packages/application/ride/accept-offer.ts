@@ -3,7 +3,7 @@
  * قبول عرض الرحلة من قبل السائق (مع منع Double-Accept)
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface AcceptOfferInput {
   rideId: string;
@@ -19,13 +19,16 @@ export interface AcceptOfferOutput {
 }
 
 export interface AcceptOfferRepository {
-  claim(rideId: string, driverId: string): Promise<{ claimed: boolean; riderTelegramId?: number; pickup?: any; dropoff?: any }>;
+  claim(
+    rideId: string,
+    driverId: string,
+  ): Promise<{ claimed: boolean; riderTelegramId?: number; pickup?: any; dropoff?: any }>;
   isDriverBusy(driverId: string): Promise<boolean>;
 }
 
 export async function acceptOffer(
   input: AcceptOfferInput,
-  deps: { repo: AcceptOfferRepository }
+  deps: { repo: AcceptOfferRepository },
 ): Promise<Result<AcceptOfferOutput>> {
   // Check if driver is busy
   const busy = await deps.repo.isDriverBusy(input.driverId);
@@ -41,8 +44,8 @@ export async function acceptOffer(
 
   return success({
     rideId: input.rideId,
-    riderTelegramId: result.riderTelegramId!,
-    pickup: result.pickup!,
+    riderTelegramId: result.riderTelegramId ?? 0,
+    pickup: result.pickup ?? { lat: 0, lng: 0 },
     dropoff: result.dropoff,
   });
 }

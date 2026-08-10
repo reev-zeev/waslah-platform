@@ -3,7 +3,7 @@
  * نماذج تنبؤية للطلب والتسعير وإعداد التقارير الذكية
  */
 
-import { AIGateway, defaultAI } from "./gateway.js";
+import { type AIGateway, defaultAI } from "./gateway.js";
 
 export interface DemandPredictionInput {
   cityId: string;
@@ -53,18 +53,20 @@ export class AIPredictions {
   peakProbability: 0-1,
   surgeMultiplier: number
 }`,
-      JSON.stringify(input)
+      JSON.stringify(input),
     );
 
-    return result || {
-      predictedDemand: input.historicalData[input.historicalData.length - 1] || 0,
-      lowerBound: 0,
-      upperBound: (input.historicalData[input.historicalData.length - 1] || 0) * 1.5,
-      confidence: 0.5,
-      recommendedDrivers: Math.ceil((input.historicalData[input.historicalData.length - 1] || 0) / 3),
-      peakProbability: 0.3,
-      surgeMultiplier: 1.0,
-    };
+    return (
+      result || {
+        predictedDemand: input.historicalData[input.historicalData.length - 1] || 0,
+        lowerBound: 0,
+        upperBound: (input.historicalData[input.historicalData.length - 1] || 0) * 1.5,
+        confidence: 0.5,
+        recommendedDrivers: Math.ceil((input.historicalData[input.historicalData.length - 1] || 0) / 3),
+        peakProbability: 0.3,
+        surgeMultiplier: 1.0,
+      }
+    );
   }
 
   /** Generate business report from metrics */
@@ -72,7 +74,7 @@ export class AIPredictions {
     title: string,
     metrics: Record<string, number>,
     period: { from: Date; to: Date },
-    additionalContext?: string
+    additionalContext?: string,
   ): Promise<BusinessReport> {
     const result = await this.ai.askJSON<BusinessReport>(
       `أنت محلل أعمال لمنصة لوجستية.
@@ -89,24 +91,29 @@ export class AIPredictions {
         period: { from: period.from.toISOString(), to: period.to.toISOString() },
         metrics,
         context: additionalContext,
-      })
+      }),
     );
 
-    return result || {
-      summary: "تقرير آلي",
-      keyMetrics: metrics,
-      trends: Object.keys(metrics).map(k => ({
-        metric: k,
-        direction: "stable" as const,
-        change: 0,
-      })),
-      insights: ["لا توجد تحليلات متاحة"],
-      recommendations: ["مراجعة البيانات يدوياً"],
-    };
+    return (
+      result || {
+        summary: "تقرير آلي",
+        keyMetrics: metrics,
+        trends: Object.keys(metrics).map((k) => ({
+          metric: k,
+          direction: "stable" as const,
+          change: 0,
+        })),
+        insights: ["لا توجد تحليلات متاحة"],
+        recommendations: ["مراجعة البيانات يدوياً"],
+      }
+    );
   }
 
   /** Convert natural language query to analytics */
-  async nlQueryToReport(query: string, availableMetrics: string[]): Promise<{
+  async nlQueryToReport(
+    query: string,
+    availableMetrics: string[],
+  ): Promise<{
     interpretation: string;
     sql?: string;
     data?: Record<string, unknown>;
@@ -121,7 +128,7 @@ export class AIPredictions {
 المؤشرات المتاحة: ${availableMetrics.join("، ")}
 فسّر السؤال وحدد نوع التصور المناسب.
 رد بـ JSON: { interpretation, sql (اختياري), visualization: "table"|"chart"|"both" }`,
-      query
+      query,
     );
 
     return {
@@ -156,7 +163,7 @@ export class AIPredictions {
     }>(
       `أنت خبير تحليل بيانات سائقين. حلّل خطر فقدان السائق واقترح إجراءات.
 رد بـ JSON: { churnRisk: "low"|"medium"|"high", probability: 0-1, factors: [] }`,
-      prompt
+      prompt,
     );
 
     return {

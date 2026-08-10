@@ -9,7 +9,13 @@
  */
 
 export { AIDispatchEngine } from "./ai-dispatch.js";
-export type { AIDispatchInput, AIDispatchOutput, AIDispatchRepository, AIGeoService, DriverCandidate } from "./ai-dispatch.js";
+export type {
+  AIDispatchInput,
+  AIDispatchOutput,
+  AIDispatchRepository,
+  AIGeoService,
+  DriverCandidate,
+} from "./ai-dispatch.js";
 
 export { DispatchSweep } from "./dispatch-sweep.js";
 export type { DispatchSweepOptions, DispatchSweepResult, SweepRepository } from "./dispatch-sweep.js";

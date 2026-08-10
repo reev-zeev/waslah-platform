@@ -24,9 +24,7 @@ export function hungarianSolve(costMatrix: number[][]): number[] {
   // Pad to square matrix if needed
   const size = Math.max(n, m);
   const matrix: number[][] = Array.from({ length: size }, (_, i) =>
-    Array.from({ length: size }, (_, j) =>
-      i < n && j < m ? costMatrix[i][j] : 0
-    )
+    Array.from({ length: size }, (_, j) => (i < n && j < m ? costMatrix[i][j] : 0)),
   );
 
   const u = new Array(size + 1).fill(0);
@@ -37,13 +35,13 @@ export function hungarianSolve(costMatrix: number[][]): number[] {
   for (let i = 1; i <= size; i++) {
     p[0] = i;
     let j0 = 0;
-    const minv = new Array(size + 1).fill(Infinity);
+    const minv = new Array(size + 1).fill(Number.POSITIVE_INFINITY);
     const used = new Array(size + 1).fill(false);
 
     do {
       used[j0] = true;
       const i0 = p[j0];
-      let delta = Infinity;
+      let delta = Number.POSITIVE_INFINITY;
       let j1 = 0;
 
       for (let j = 1; j <= size; j++) {
@@ -150,7 +148,7 @@ export function runBatchedMatching(
       jobPriority: number;
     }>;
   }>,
-  windowMs: number = 3000
+  windowMs = 3000,
 ): BatchedDispatchResult {
   // Build cost matrix: rows = jobs, cols = unique drivers
   const uniqueDrivers = new Map<string, number>();
@@ -163,10 +161,11 @@ export function runBatchedMatching(
   }
 
   const driverIds = Array.from(uniqueDrivers.keys());
-  const costMatrix: number[][] = jobs.map(job => {
+  const costMatrix: number[][] = jobs.map((job) => {
     const row = new Array(driverIds.length).fill(1_000_000); // high cost = no match
     for (const c of job.candidates) {
-      const col = uniqueDrivers.get(c.driverId)!;
+      const col = uniqueDrivers.get(c.driverId);
+      if (col === undefined) continue;
       row[col] = computeMatchCost(c);
     }
     return row;

@@ -25,7 +25,7 @@ export class MadaGateway implements PaymentGatewayPort {
   }
 
   private async request(method: string, path: string, body?: Record<string, unknown>) {
-    const auth = `Basic ${Buffer.from(this.apiKey + ":").toString("base64")}`;
+    const auth = `Basic ${Buffer.from(`${this.apiKey}:`).toString("base64")}`;
     const res = await fetch(`${this.apiBase}${path}`, {
       method,
       headers: {
@@ -81,7 +81,14 @@ export class MadaGateway implements PaymentGatewayPort {
       gateway: "mada",
       eventType: `payment.${payload.status}`,
       paymentId: payload.id,
-      status: payload.status === "paid" ? "succeeded" : payload.status === "failed" ? "failed" : payload.status === "refunded" ? "refunded" : "pending",
+      status:
+        payload.status === "paid"
+          ? "succeeded"
+          : payload.status === "failed"
+            ? "failed"
+            : payload.status === "refunded"
+              ? "refunded"
+              : "pending",
       amount: payload.amount ?? 0,
       currency: (payload.currency ?? "SAR").toUpperCase(),
       metadata: payload.metadata,

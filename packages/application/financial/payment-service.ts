@@ -4,13 +4,10 @@
  * + الفوترة الإلكترونية + معالجة الـ Webhooks
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
-import {
-  PaymentGatewayRegistry,
-  type PaymentEvent,
-} from "@waslah/infrastructure/payment/gateway.js";
-import { WalletService } from "./wallet-service.js";
-import { WebhookGuard, DoubleChargeGuard } from "./payment-safety.js";
+import type { PaymentEvent, PaymentGatewayRegistry } from "@waslah/infrastructure/payment/gateway.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
+import type { DoubleChargeGuard, WebhookGuard } from "./payment-safety.js";
+import type { WalletService } from "./wallet-service.js";
 
 export type PaymentPurpose = "subscription" | "wallet_topup" | "invoice" | "ride_payment";
 
@@ -18,10 +15,10 @@ export interface PaymentRequest {
   purpose: PaymentPurpose;
   payerId: string;
   payerType: "driver" | "merchant" | "enterprise" | "rider";
-  amount: number;           // SAR (converted to smallest unit in gateway)
+  amount: number; // SAR (converted to smallest unit in gateway)
   currency?: string;
   description: string;
-  gateway: string;          // "stripe" | "mada" | "stcpay" | "telegram"
+  gateway: string; // "stripe" | "mada" | "stcpay" | "telegram"
   returnUrl?: string;
   subscriptionId?: string;
   invoiceId?: string;
@@ -63,14 +60,15 @@ export interface PaymentRepository {
   onPaymentFailed(event: PaymentEvent): Promise<void>;
 }
 
-export interface PaymentSuccessHook {
-  (event: PaymentEvent, record: {
+export type PaymentSuccessHook = (
+  event: PaymentEvent,
+  record: {
     purpose: string;
     payerId: string;
     subscriptionId?: string;
     invoiceId?: string;
-  }): Promise<void>;
-}
+  },
+) => Promise<void>;
 
 export class PaymentService {
   private successHooks: PaymentSuccessHook[] = [];
@@ -80,7 +78,7 @@ export class PaymentService {
     private walletService: WalletService,
     private registry: PaymentGatewayRegistry,
     private webhookGuard?: WebhookGuard,
-    private doubleChargeGuard?: DoubleChargeGuard
+    private doubleChargeGuard?: DoubleChargeGuard,
   ) {}
 
   /** Register a callback fired on successful payment (e.g. activate subscription) */
@@ -100,7 +98,9 @@ export class PaymentService {
     if (this.doubleChargeGuard) {
       const claimed = await this.doubleChargeGuard.claim(request.idempotencyKey);
       if (!claimed.ok) {
-        return failure("charge_in_progress", "عملية دفع قيد التنفيذ لهذا المرجع", { lockId: claimed.error.details?.lockId });
+        return failure("charge_in_progress", "عملية دفع قيد التنفيذ لهذا المرجع", {
+          lockId: claimed.error.details?.lockId,
+        });
       }
     }
 
@@ -157,7 +157,11 @@ export class PaymentService {
   }
 
   /** Handle incoming webhook from any gateway */
-  async handleWebhook(gatewayName: string, payload: unknown, signature?: string): Promise<Result<{ handled: boolean }>> {
+  async handleWebhook(
+    gatewayName: string,
+    payload: unknown,
+    signature?: string,
+  ): Promise<Result<{ handled: boolean }>> {
     const gateway = this.registry.get(gatewayName as any);
     const secret = this.getGatewaySecret(gatewayName);
 
@@ -187,12 +191,15 @@ export class PaymentService {
     }
 
     switch (event.status) {
-      case "succeeded":
+      case "succeeded": {
         const record = await this.repo.onPaymentSucceeded(event);
         if (record) {
           for (const hook of this.successHooks) {
-            try { await hook(event, record); }
-            catch (error) { console.error("[PaymentService] success hook failed:", error); }
+            try {
+              await hook(event, record);
+            } catch (error) {
+              console.error("[PaymentService] success hook failed:", error);
+            }
           }
         }
         // Release double-charge lock (payment settled)
@@ -200,6 +207,7 @@ export class PaymentService {
           await this.doubleChargeGuard.release(String(event.metadata.idempotencyKey));
         }
         break;
+      }
       case "failed":
         await this.repo.onPaymentFailed(event);
         break;
@@ -215,7 +223,11 @@ export class PaymentService {
   }
 
   /** Refund a payment */
-  async refund(paymentId: string, gatewayName: string, amount?: number): Promise<Result<{ ok: boolean; refundId?: string }>> {
+  async refund(
+    paymentId: string,
+    gatewayName: string,
+    amount?: number,
+  ): Promise<Result<{ ok: boolean; refundId?: string }>> {
     const gateway = this.registry.get(gatewayName as any);
     const result = await gateway.refund({ paymentId, amount });
     return result.ok
@@ -225,10 +237,14 @@ export class PaymentService {
 
   private getGatewaySecret(gatewayName: string): string {
     switch (gatewayName) {
-      case "stripe": return process.env.STRIPE_WEBHOOK_SECRET || "";
-      case "mada": return process.env.MOYASAR_WEBHOOK_SECRET || "";
-      case "stcpay": return process.env.STC_PAY_WEBHOOK_SECRET || "";
-      default: return process.env.PAYMENT_WEBHOOK_SECRET || "";
+      case "stripe":
+        return process.env.STRIPE_WEBHOOK_SECRET || "";
+      case "mada":
+        return process.env.MOYASAR_WEBHOOK_SECRET || "";
+      case "stcpay":
+        return process.env.STC_PAY_WEBHOOK_SECRET || "";
+      default:
+        return process.env.PAYMENT_WEBHOOK_SECRET || "";
     }
   }
 }

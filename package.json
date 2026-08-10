@@ -11,17 +11,9 @@
     "db:types": "bun run supabase gen types typescript --local > packages/infrastructure/supabase/database.types.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "bunx biome check .",
-    "format": "bunx biome format --write ."
+    "lint": "bunx @biomejs/biome check .",
+    "format": "bunx @biomejs/biome format --write ."
   },
-  "workspaces": [
-    "packages/*",
-    "packages/shared/*",
-    "packages/domain/*",
-    "packages/application/*",
-    "packages/infrastructure/*",
-    "apps/*"
-  ],
   "dependencies": {
     "@supabase/supabase-js": "^2.112.0",
     "zod": "^3.24.2",

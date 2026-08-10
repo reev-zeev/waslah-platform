@@ -5,10 +5,10 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  type TelegramButton,
   inlineKeyboard,
   removeKeyboard,
   replyKeyboard,
-  type TelegramButton,
 } from "../../packages/infrastructure/telegram/index.js";
 
 interface InlineRow {
@@ -37,10 +37,7 @@ describe("inlineKeyboard (grammY)", () => {
   });
 
   test("صفوف متعددة تفصل بـ row", () => {
-    const kb = inlineKeyboard([
-      [{ text: "أ", callbackData: "a" }],
-      [{ text: "ب", callbackData: "b" }],
-    ]);
+    const kb = inlineKeyboard([[{ text: "أ", callbackData: "a" }], [{ text: "ب", callbackData: "b" }]]);
     const rows = kbRows(kb);
     expect(rows.length).toBe(2);
     expect(rows[0][0].text).toBe("أ");
@@ -64,10 +61,7 @@ describe("replyKeyboard (grammY)", () => {
   });
 
   test("يقبل أزراراً بكائنات { text }", () => {
-    const kb: any = replyKeyboard([
-      [{ text: "📸 التقاط صورة" }],
-      [{ text: "🔙 العودة" }],
-    ]);
+    const kb: any = replyKeyboard([[{ text: "📸 التقاط صورة" }], [{ text: "🔙 العودة" }]]);
     expect(Array.isArray(kb.keyboard)).toBe(true);
     expect(kb.keyboard[0][0].text).toBe("📸 التقاط صورة");
   });

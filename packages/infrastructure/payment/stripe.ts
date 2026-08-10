@@ -8,8 +8,8 @@ import type {
   CreatePaymentResult,
   PaymentEvent,
   PaymentGatewayPort,
-  RefundInput,
   PayoutInput,
+  RefundInput,
 } from "./gateway.js";
 
 export class StripeGateway implements PaymentGatewayPort {
@@ -65,9 +65,12 @@ export class StripeGateway implements PaymentGatewayPort {
       gateway: "stripe",
       paymentId: intent.id,
       clientSecret: intent.client_secret,
-      status: intent.status === "requires_confirmation" || intent.status === "requires_payment_method"
-        ? "requires_action"
-        : intent.status === "succeeded" ? "succeeded" : "pending",
+      status:
+        intent.status === "requires_confirmation" || intent.status === "requires_payment_method"
+          ? "requires_action"
+          : intent.status === "succeeded"
+            ? "succeeded"
+            : "pending",
     };
   }
 
@@ -96,10 +99,13 @@ export class StripeGateway implements PaymentGatewayPort {
       eventType: payload.type,
       paymentId: obj.id,
       status:
-        payload.type === "payment_intent.succeeded" ? "succeeded"
-        : payload.type === "payment_intent.payment_failed" ? "failed"
-        : payload.type === "charge.refunded" ? "refunded"
-        : "pending",
+        payload.type === "payment_intent.succeeded"
+          ? "succeeded"
+          : payload.type === "payment_intent.payment_failed"
+            ? "failed"
+            : payload.type === "charge.refunded"
+              ? "refunded"
+              : "pending",
       amount: obj.amount ?? 0,
       currency: (obj.currency ?? "sar").toUpperCase(),
       metadata: obj.metadata,

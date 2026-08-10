@@ -3,8 +3,8 @@
  * نظام متعدد الطبقات لكشف الاحتيال والتلاعب
  */
 
-import { AIGateway, defaultAI } from "./gateway.js";
-import type { FraudIndicator, FraudAlert } from "../../domain/safety/index.js";
+import type { FraudAlert, FraudIndicator } from "../../domain/safety/index.js";
+import { type AIGateway, defaultAI } from "./gateway.js";
 
 export interface FraudCheckInput {
   entityId: string;
@@ -43,7 +43,8 @@ export class FraudDetectionSystem {
     const combinedScore = Math.min(100, ruleBased.riskScore * 0.4 + aiResult.riskScore * 0.6);
     const allIndicators = [...ruleBased.indicators, ...aiResult.indicators];
 
-    const riskLevel = combinedScore >= 80 ? "critical" : combinedScore >= 60 ? "high" : combinedScore >= 30 ? "medium" : "low";
+    const riskLevel =
+      combinedScore >= 80 ? "critical" : combinedScore >= 60 ? "high" : combinedScore >= 30 ? "medium" : "low";
     const recommendedAction = combinedScore >= 70 ? "block" : combinedScore >= 40 ? "review" : "allow";
 
     return {
@@ -60,7 +61,7 @@ export class FraudDetectionSystem {
     const indicators: FraudCheckResult["indicators"] = [];
 
     // 1. Rapid cancellation detection
-    const cancellations = input.actions.filter(a => a.type === "cancel_ride");
+    const cancellations = input.actions.filter((a) => a.type === "cancel_ride");
     if (cancellations.length > 10) {
       riskScore += 25;
       indicators.push({
@@ -79,9 +80,9 @@ export class FraudDetectionSystem {
     // 3. Rating manipulation detection
     if (input.recentRatings && input.recentRatings.length > 0) {
       const ratings = input.recentRatings;
-      const allSame = ratings.every(r => r.stars === ratings[0].stars);
-      const tooFrequent = ratings.length > 20 && 
-        (new Date().getTime() - ratings[ratings.length - 1].createdAt.getTime()) < 3600000;
+      const allSame = ratings.every((r) => r.stars === ratings[0].stars);
+      const tooFrequent =
+        ratings.length > 20 && new Date().getTime() - ratings[ratings.length - 1].createdAt.getTime() < 3600000;
 
       if (allSame && ratings.length > 5) {
         riskScore += 15;
@@ -103,9 +104,7 @@ export class FraudDetectionSystem {
     }
 
     // 4. New account with suspicious activity
-    const recentActions = input.actions.filter(a =>
-      (new Date().getTime() - a.timestamp.getTime()) < 86400000
-    );
+    const recentActions = input.actions.filter((a) => new Date().getTime() - a.timestamp.getTime() < 86400000);
     if (recentActions.length > 50) {
       riskScore += 20;
       indicators.push({
@@ -119,14 +118,16 @@ export class FraudDetectionSystem {
   }
 
   /** AI-based fraud analysis */
-  private async aiFraudAnalysis(input: FraudCheckInput): Promise<{ riskScore: number; indicators: FraudCheckResult["indicators"] }> {
+  private async aiFraudAnalysis(
+    input: FraudCheckInput,
+  ): Promise<{ riskScore: number; indicators: FraudCheckResult["indicators"] }> {
     const prompt = {
       entity: { id: input.entityId, type: input.entityType },
-      activity: input.actions.slice(-50).map(a => ({
+      activity: input.actions.slice(-50).map((a) => ({
         type: a.type,
         time: a.timestamp.toISOString(),
       })),
-      ratingPattern: input.recentRatings?.slice(-20).map(r => r.stars) || [],
+      ratingPattern: input.recentRatings?.slice(-20).map((r) => r.stars) || [],
     };
 
     const result = await this.ai.askJSON<{
@@ -137,7 +138,7 @@ export class FraudDetectionSystem {
 حلل سلوك المستخدم التالي واكتشف أي أنماط مشبوهة.
 الأنماط المطلوبة: حسابات متعددة، طلبات وهمية، تلاعب بالتقييمات، احتيال دفع.
 رد بـ JSON: { riskScore: 0-100, suspiciousPatterns: [{ type, confidence, evidence }] }`,
-      JSON.stringify(prompt)
+      JSON.stringify(prompt),
     );
 
     if (!result) {
@@ -146,7 +147,7 @@ export class FraudDetectionSystem {
 
     return {
       riskScore: result.riskScore,
-      indicators: result.suspiciousPatterns.map(p => ({
+      indicators: result.suspiciousPatterns.map((p) => ({
         type: p.type as FraudIndicator,
         confidence: p.confidence,
         evidence: p.evidence,
@@ -158,7 +159,7 @@ export class FraudDetectionSystem {
   async detectPromoAbuse(
     userId: string,
     promoCode: string,
-    usageHistory: Array<{ userId: string; timestamp: Date; ip?: string }>
+    usageHistory: Array<{ userId: string; timestamp: Date; ip?: string }>,
   ): Promise<{ isAbusive: boolean; reason?: string; confidence: number }> {
     // Rule: same IP used multiple promos
     const ipGroups = new Map<string, Set<string>>();
@@ -192,7 +193,7 @@ export class FraudDetectionSystem {
 - ملخص عام
 - أهم المؤشرات
 - الإجراءات الموصى بها`,
-      "حلل التقرير"
+      "حلل التقرير",
     );
     return result;
   }

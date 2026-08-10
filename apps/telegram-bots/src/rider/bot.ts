@@ -4,7 +4,7 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
-import { BotsFinancialAdapter } from "../shared/bots-financials.js";
+import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class RiderBot {
   private bot: TelegramBot;
@@ -73,15 +73,11 @@ export class RiderBot {
   }
 
   private async showWelcome(chatId: number, telegramId: number): Promise<void> {
-    const kb = replyKeyboard([
-      ["🚖 طلب مشوار"],
-      ["📜 رحلاتي", "💰 محفظتي"],
-      ["🛟 الدعم الفني"],
-    ]);
+    const kb = replyKeyboard([["🚖 طلب مشوار"], ["📜 رحلاتي", "💰 محفظتي"], ["🛟 الدعم الفني"]]);
 
     await this.bot.sendMessage({
       chatId,
-      text: `👋 أهلاً بك في <b>وُصلة</b> 🚀\n\nمنصة التنقل الذكية الأولى في الخليج.\n\n✅ مشاوير · توصيل · شحن\n✅ 0% عمولة للسائقين\n✅ اشتراك شهري ثابت\n✅ دفع آمن عبر سداد/مدى/STC Pay`,
+      text: "👋 أهلاً بك في <b>وُصلة</b> 🚀\n\nمنصة التنقل الذكية الأولى في الخليج.\n\n✅ مشاوير · توصيل · شحن\n✅ 0% عمولة للسائقين\n✅ اشتراك شهري ثابت\n✅ دفع آمن عبر سداد/مدى/STC Pay",
       replyMarkup: kb,
     });
   }
@@ -129,9 +125,7 @@ export class RiderBot {
     if (method === "wallet" && this.financials) {
       const bal = await this.financials.getBalance(String(telegramId), "rider");
       if (bal && bal.balance < estimatedFare) {
-        const kb = inlineKeyboard([
-          [{ text: "➕ شحن المحفظة", callbackData: "wallet_topup" }],
-        ]);
+        const kb = inlineKeyboard([[{ text: "➕ شحن المحفظة", callbackData: "wallet_topup" }]]);
         await this.bot.sendMessage({
           chatId,
           text: `❌ <b>الرصيد غير كافٍ</b>\n\nأجرة الرحلة التقديرية: ${estimatedFare} ر.س\nرصيدك الحالي: ${bal.balance} ر.س\n\nيرجى شحن محفظتك أو اختيار طريقة دفع أخرى.`,
@@ -145,7 +139,13 @@ export class RiderBot {
     await this.confirmRide(chatId, telegramId, service, method, estimatedFare);
   }
 
-  private async confirmRide(chatId: number, telegramId: number, service: string, method: string, fare: number): Promise<void> {
+  private async confirmRide(
+    chatId: number,
+    telegramId: number,
+    service: string,
+    method: string,
+    fare: number,
+  ): Promise<void> {
     const kb = inlineKeyboard([
       [{ text: "✅ تأكيد الطلب", callbackData: `confirm:${service}|${method}|${fare}` }],
       [{ text: "🔙 تغيير طريقة الدفع", callbackData: "service:ride" }],
@@ -159,7 +159,13 @@ export class RiderBot {
   }
 
   /** عند تأكيد الطلب: الدفع الفوري */
-  private async completeBooking(chatId: number, telegramId: number, service: string, method: string, fare: number): Promise<void> {
+  private async completeBooking(
+    chatId: number,
+    telegramId: number,
+    service: string,
+    method: string,
+    fare: number,
+  ): Promise<void> {
     if (!this.financials) {
       await this.bot.sendMessage({
         chatId,
@@ -179,16 +185,14 @@ export class RiderBot {
       await this.bot.sendMessage({
         chatId,
         text: `❌ <b>تعذر إتمام الدفع</b>\n\n${pay.error.message}\n\nيمكنك إعادة المحاولة أو اختيار الدفع النقدي.`,
-        replyMarkup: inlineKeyboard([
-          [{ text: "💵 الدفع نقداً", callbackData: "service:ride" }],
-        ]),
+        replyMarkup: inlineKeyboard([[{ text: "💵 الدفع نقداً", callbackData: "service:ride" }]]),
       });
       return;
     }
 
-    let text = `🏁 <b>تم تأكيد طلبك!</b>\n\n`;
-    if (service === "ride") text += `🚗 مشوار\n`;
-    else text += `📦 توصيل\n`;
+    let text = "🏁 <b>تم تأكيد طلبك!</b>\n\n";
+    if (service === "ride") text += "🚗 مشوار\n";
+    else text += "📦 توصيل\n";
     text += `💳 الدفع: ${this.methodLabel(method)}\n💰 المبلغ: ${fare} ر.س\n\n`;
 
     if (pay.value.approvalUrl) {
@@ -204,7 +208,7 @@ export class RiderBot {
       return;
     }
 
-    text += `📦 في انتظار تعيين السائق...`;
+    text += "📦 في انتظار تعيين السائق...";
     await this.bot.sendMessage({ chatId, text });
   }
 
@@ -270,11 +274,16 @@ export class RiderBot {
 
   private methodLabel(method: string): string {
     switch (method) {
-      case "cash": return "💵 نقداً";
-      case "wallet": return "💰 محفظة";
-      case "card": return "💳 بطاقة (مدى)";
-      case "stcpay": return "📱 STC Pay";
-      default: return method;
+      case "cash":
+        return "💵 نقداً";
+      case "wallet":
+        return "💰 محفظة";
+      case "card":
+        return "💳 بطاقة (مدى)";
+      case "stcpay":
+        return "📱 STC Pay";
+      default:
+        return method;
     }
   }
 
@@ -287,9 +296,7 @@ export class RiderBot {
   }
 
   private async showSupport(chatId: number): Promise<void> {
-    const kb = inlineKeyboard([
-      [{ text: "💬 مراسلة الدعم", url: "https://t.me/waslah_support" }],
-    ]);
+    const kb = inlineKeyboard([[{ text: "💬 مراسلة الدعم", url: "https://t.me/waslah_support" }]]);
 
     await this.bot.sendMessage({
       chatId,
@@ -299,9 +306,7 @@ export class RiderBot {
   }
 
   private async requestLocation(chatId: number): Promise<void> {
-    const kb = replyKeyboard([
-      ["📍 إرسال الموقع الحالي"],
-    ], true, true);
+    const kb = replyKeyboard([["📍 إرسال الموقع الحالي"]], true, true);
 
     await this.bot.sendMessage({
       chatId,
@@ -313,7 +318,7 @@ export class RiderBot {
   private async showHelp(chatId: number): Promise<void> {
     await this.bot.sendMessage({
       chatId,
-      text: `ℹ️ <b>مساعدة وُصلة</b>\n\n🚖 <b>طلب مشوار:</b>\nاختر الخدمة، حدد الموقع والوجهة، وانتظر السائق.\n\n💰 <b>الدفع:</b>\nنقداً، بطاقة، محفظة، STC Pay، Apple Pay.\n\n⭐ <b>التقييم:</b>\nبعد كل رحلة، قيّم السائق.\n\n🆘 <b>طوارئ:</b>\nاضغط زر SOS أثناء الرحلة.\n\n📞 <b>الدعم:</b>\nراسل @waslah_support`,
+      text: "ℹ️ <b>مساعدة وُصلة</b>\n\n🚖 <b>طلب مشوار:</b>\nاختر الخدمة، حدد الموقع والوجهة، وانتظر السائق.\n\n💰 <b>الدفع:</b>\nنقداً، بطاقة، محفظة، STC Pay، Apple Pay.\n\n⭐ <b>التقييم:</b>\nبعد كل رحلة، قيّم السائق.\n\n🆘 <b>طوارئ:</b>\nاضغط زر SOS أثناء الرحلة.\n\n📞 <b>الدعم:</b>\nراسل @waslah_support",
     });
   }
 

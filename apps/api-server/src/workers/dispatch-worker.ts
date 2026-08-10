@@ -56,8 +56,8 @@ export class DispatchWorker {
         const r = result.value;
         console.log(
           `[dispatch-worker] delivered=${r.delivered} considered=${r.considered} ` +
-          `expired=${r.expired} fraud=${r.fraudFlagged} zones=${r.zonesPredicted} ` +
-          `took=${Date.now() - started}ms`
+            `expired=${r.expired} fraud=${r.fraudFlagged} zones=${r.zonesPredicted} ` +
+            `took=${Date.now() - started}ms`,
         );
       }
     } catch (error) {

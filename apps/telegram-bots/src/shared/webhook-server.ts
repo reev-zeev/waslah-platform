@@ -7,9 +7,9 @@
  * - startWebhookServer: (توافق مع القديم) بوتا العميل والسائق
  */
 
-import { TelegramBot, type BotUpdateHandler } from "@waslah/infrastructure/telegram/index.js";
-import { RiderBot } from "../rider/bot.js";
+import { type BotUpdateHandler, TelegramBot } from "@waslah/infrastructure/telegram/index.js";
 import { DriverBot } from "../driver/bot.js";
+import { RiderBot } from "../rider/bot.js";
 import type { BotsFinancialAdapter } from "./bots-financials.js";
 
 interface RegisteredBot {

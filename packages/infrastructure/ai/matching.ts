@@ -3,8 +3,8 @@
  * طبقة تعلّم آلي فوق محرك التوزيع لتحسين الإسناد
  */
 
-import { AIGateway, defaultAI } from "./gateway.js";
 import type { DispatchCandidate } from "../../domain/dispatch/index.js";
+import { type AIGateway, defaultAI } from "./gateway.js";
 
 export interface AIMatchInput {
   rideId: string;
@@ -60,12 +60,14 @@ export class AIMatchingEngine {
     const prompt = this.buildPrompt(input);
     const result = await this.ai.askJSON<AIMatchResult>(SYSTEM_PROMPT_MATCH, prompt);
 
-    return result || {
-      rankedDriverIds: input.candidates.map(c => c.driverId),
-      scores: Object.fromEntries(input.candidates.map(c => [c.driverId, 0])),
-      reasoning: "تعذر تحليل AI، استخدام الترتيب الافتراضي",
-      suggestedStrategy: "batched",
-    };
+    return (
+      result || {
+        rankedDriverIds: input.candidates.map((c) => c.driverId),
+        scores: Object.fromEntries(input.candidates.map((c) => [c.driverId, 0])),
+        reasoning: "تعذر تحليل AI، استخدام الترتيب الافتراضي",
+        suggestedStrategy: "batched",
+      }
+    );
   }
 
   /** Predict demand for a zone in the next hour */
@@ -84,14 +86,16 @@ export class AIMatchingEngine {
     }>(
       `أنت خبير توقع طلب لوجستي. بناءً على البيانات التاريخية والظروف الحالية، توقع الطلب في المنطقة.
 رد بـ JSON: { predictedDemand: number, confidence: 0-1, recommendedDrivers: number }`,
-      JSON.stringify(zoneData)
+      JSON.stringify(zoneData),
     );
 
-    return result || {
-      predictedDemand: zoneData.historicalDemand[zoneData.historicalDemand.length - 1] || 0,
-      confidence: 0.5,
-      recommendedDrivers: Math.ceil((zoneData.historicalDemand[zoneData.historicalDemand.length - 1] || 0) / 3),
-    };
+    return (
+      result || {
+        predictedDemand: zoneData.historicalDemand[zoneData.historicalDemand.length - 1] || 0,
+        confidence: 0.5,
+        recommendedDrivers: Math.ceil((zoneData.historicalDemand[zoneData.historicalDemand.length - 1] || 0) / 3),
+      }
+    );
   }
 
   /** Predict ETA with AI (beyond simple distance calculation) */
@@ -111,14 +115,16 @@ export class AIMatchingEngine {
     }>(
       `أنت خبير تقدير وقت وصول. بناءً على المسافة وظروف المرور والطقس والوقت، قدر وقت الوصول بالدقائق.
 رد بـ JSON: { etaMinutes: number, confidence: 0-1, factors: ["سبب1", "سبب2"] }`,
-      JSON.stringify(params)
+      JSON.stringify(params),
     );
 
-    return result || {
-      etaMinutes: Math.ceil(params.distanceKm * 2), // fallback: 2 min per km
-      confidence: 0.5,
-      factors: ["تقدير مبدئي"],
-    };
+    return (
+      result || {
+        etaMinutes: Math.ceil(params.distanceKm * 2), // fallback: 2 min per km
+        confidence: 0.5,
+        factors: ["تقدير مبدئي"],
+      }
+    );
   }
 
   /** Determine dynamic pricing multiplier */
@@ -142,13 +148,15 @@ export class AIMatchingEngine {
 
     const result = await this.ai.askJSON<{ multiplier: number; reason: string }>(
       "أنت خبير تسعير ديناميكي لخدمات النقل. رد بـ JSON فقط.",
-      prompt
+      prompt,
     );
 
-    return result || {
-      multiplier: 1.0,
-      reason: "تسعير عادي",
-    };
+    return (
+      result || {
+        multiplier: 1.0,
+        reason: "تسعير عادي",
+      }
+    );
   }
 
   private buildPrompt(input: AIMatchInput): string {
@@ -160,7 +168,7 @@ export class AIMatchingEngine {
         dropoff: input.dropoff,
         city: input.city,
       },
-      candidates: input.candidates.map(c => ({
+      candidates: input.candidates.map((c) => ({
         id: c.driverId,
         name: c.name,
         distance_km: c.distanceKm,

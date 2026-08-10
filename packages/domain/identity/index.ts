@@ -5,7 +5,15 @@
 
 import { AggregateRoot, ValueObject } from "../../shared/kernel/index.js";
 
-export type UserRole = "rider" | "driver" | "merchant" | "enterprise" | "admin" | "support" | "dispatcher" | "supervisor";
+export type UserRole =
+  | "rider"
+  | "driver"
+  | "merchant"
+  | "enterprise"
+  | "admin"
+  | "support"
+  | "dispatcher"
+  | "supervisor";
 
 export type KycStatus = "pending" | "submitted" | "verified" | "rejected" | "suspended";
 
@@ -114,8 +122,7 @@ export class Driver extends AggregateRoot<string> {
   }
 
   updateRating(newRating: number): void {
-    this.data.ratingAvg = 
-      (this.data.ratingAvg * this.data.ratingCount + newRating) / (this.data.ratingCount + 1);
+    this.data.ratingAvg = (this.data.ratingAvg * this.data.ratingCount + newRating) / (this.data.ratingCount + 1);
     this.data.ratingCount += 1;
   }
 }

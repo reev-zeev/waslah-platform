@@ -10,11 +10,11 @@
  * 6. تنبؤ الطلب لإعادة توزيع الأسطول استباقياً
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import { type FraudDetectionSystem, defaultFraudDetection } from "@waslah/infrastructure/ai/fraud.js";
+import { type AIMatchingEngine, defaultAIMatching } from "@waslah/infrastructure/ai/matching.js";
+import { type AIPredictions, defaultAIPredictions } from "@waslah/infrastructure/ai/predictions.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 import { runBatchedMatching } from "./batched-matching.js";
-import { AIMatchingEngine, defaultAIMatching } from "@waslah/infrastructure/ai/matching.js";
-import { FraudDetectionSystem, defaultFraudDetection } from "@waslah/infrastructure/ai/fraud.js";
-import { AIPredictions, defaultAIPredictions } from "@waslah/infrastructure/ai/predictions.js";
 
 // ============================================================
 // Types
@@ -81,13 +81,21 @@ export interface AIDispatchRepository {
   createOffers(rideId: string, driverIds: string[], expiresAt: Date): Promise<void>;
   updateRideStatus(rideId: string, status: string, wave: number): Promise<void>;
   setSuggestedFare(rideId: string, fare: number, surge: number, etaMinutes: number): Promise<void>;
-  getPendingBatchJobs(): Promise<Array<{ rideId: string; pickupLat: number; pickupLng: number; serviceType: string; cityId: string }>>;
+  getPendingBatchJobs(): Promise<
+    Array<{ rideId: string; pickupLat: number; pickupLng: number; serviceType: string; cityId: string }>
+  >;
   recordFraudCheck(entityId: string, riskScore: number, riskLevel: string): Promise<void>;
 }
 
 export interface AIGeoService {
-  etaMatrix(origin: { lat: number; lng: number }, destinations: Array<{ lat: number; lng: number }>): Promise<Array<{ minutes: number; km: number }>>;
-  getTraffic(cityName: string, zone: string): Promise<{ level: "light" | "normal" | "heavy" | "severe"; description: string }>;
+  etaMatrix(
+    origin: { lat: number; lng: number },
+    destinations: Array<{ lat: number; lng: number }>,
+  ): Promise<Array<{ minutes: number; km: number }>>;
+  getTraffic(
+    cityName: string,
+    zone: string,
+  ): Promise<{ level: "light" | "normal" | "heavy" | "severe"; description: string }>;
 }
 
 // ============================================================
@@ -112,7 +120,7 @@ export class AIDispatchEngine {
       ai?: AIMatchingEngine;
       fraud?: FraudDetectionSystem;
       predictions?: AIPredictions;
-    }
+    },
   ) {}
 
   /**
@@ -128,11 +136,9 @@ export class AIDispatchEngine {
     if (fraudResult && fraudResult.recommendedAction === "block") {
       await repo.recordFraudCheck(input.riderId, fraudResult.riskScore, fraudResult.riskLevel);
       await repo.updateRideStatus(input.rideId, "failed", 1);
-      return failure(
-        "fraud_blocked",
-        "تم رفض الطلب لوجود نشاط مشبوه. يرجى التواصل مع الدعم.",
-        { riskScore: fraudResult.riskScore }
-      );
+      return failure("fraud_blocked", "تم رفض الطلب لوجود نشاط مشبوه. يرجى التواصل مع الدعم.", {
+        riskScore: fraudResult.riskScore,
+      });
     }
 
     // ============ 2. Find candidates ============
@@ -173,7 +179,7 @@ export class AIDispatchEngine {
     input: AIDispatchInput,
     candidates: DriverCandidate[],
     wave: number,
-    fraudRisk: string
+    fraudRisk: string,
   ): Promise<Result<AIDispatchOutput>> {
     const { repo, geo, ai } = this.deps;
     const useAI = input.useAI !== false;
@@ -181,13 +187,10 @@ export class AIDispatchEngine {
     // ============ 3. ETA computation ============
     let etas: Array<{ minutes: number; km: number }> = [];
     if (geo) {
-      const locations = await repo.getDriverLocations(candidates.map(c => c.driverId));
-      const locMap = new Map(locations.map(l => [l.driverId, { lat: l.lat, lng: l.lng }]));
-      const destinations = candidates.map(c => locMap.get(c.driverId) || { lat: 0, lng: 0 });
-      etas = await geo.etaMatrix(
-        { lat: input.pickup.lat, lng: input.pickup.lng },
-        destinations
-      );
+      const locations = await repo.getDriverLocations(candidates.map((c) => c.driverId));
+      const locMap = new Map(locations.map((l) => [l.driverId, { lat: l.lat, lng: l.lng }]));
+      const destinations = candidates.map((c) => locMap.get(c.driverId) || { lat: 0, lng: 0 });
+      etas = await geo.etaMatrix({ lat: input.pickup.lat, lng: input.pickup.lng }, destinations);
     }
 
     // Enrich candidates with ETA
@@ -198,24 +201,28 @@ export class AIDispatchEngine {
     }));
 
     // ============ 4. Batched optimal matching (Hungarian) ============
-    const batched = runBatchedMatching([
-      {
-        jobId: input.rideId,
-        candidates: enriched.map(c => ({
-          driverId: c.driverId,
-          etaMinutes: c.etaMinutes,
-          distanceKm: c.distanceKm,
-          driverRating: c.ratingAvg,
-          acceptanceRate: c.acceptanceRate,
-          isSubscribed: c.isSubscribed,
-          prefersZone: c.preferredAreas.some(p =>
-            (input.pickup.label || "").toLowerCase().includes(p) ||
-            p.includes((input.pickup.label || "").toLowerCase())
-          ),
-          jobPriority: c.isSubscribed ? 1 : 0,
-        })),
-      },
-    ], input.batchingWindowMs ?? BATCH_WINDOW_MS);
+    const batched = runBatchedMatching(
+      [
+        {
+          jobId: input.rideId,
+          candidates: enriched.map((c) => ({
+            driverId: c.driverId,
+            etaMinutes: c.etaMinutes,
+            distanceKm: c.distanceKm,
+            driverRating: c.ratingAvg,
+            acceptanceRate: c.acceptanceRate,
+            isSubscribed: c.isSubscribed,
+            prefersZone: c.preferredAreas.some(
+              (p) =>
+                (input.pickup.label || "").toLowerCase().includes(p) ||
+                p.includes((input.pickup.label || "").toLowerCase()),
+            ),
+            jobPriority: c.isSubscribed ? 1 : 0,
+          })),
+        },
+      ],
+      input.batchingWindowMs ?? BATCH_WINDOW_MS,
+    );
 
     // ============ 5. AI re-ranking (optional) ============
     let rankedDriverIds: string[] = [];
@@ -229,7 +236,7 @@ export class AIDispatchEngine {
         dropoff: input.dropoff,
         serviceType: input.serviceType,
         city: input.cityName,
-        candidates: enriched.map(c => ({
+        candidates: enriched.map((c) => ({
           driverId: c.driverId,
           name: c.fullName,
           distanceKm: c.distanceKm,
@@ -257,8 +264,8 @@ export class AIDispatchEngine {
     // Fallback to batched order if AI failed
     if (rankedDriverIds.length === 0) {
       rankedDriverIds = batched.assignments
-        .map(a => a.driverId)
-        .concat(enriched.sort((a, b) => a.etaMinutes - b.etaMinutes).map(c => c.driverId))
+        .map((a) => a.driverId)
+        .concat(enriched.sort((a, b) => a.etaMinutes - b.etaMinutes).map((c) => c.driverId))
         .filter((v, i, arr) => arr.indexOf(v) === i)
         .slice(0, TOP_TO_NOTIFY);
     }
@@ -333,7 +340,7 @@ export class AIDispatchEngine {
 
       allCandidates.push({
         jobId: job.rideId,
-        candidates: candidates.map(c => ({
+        candidates: candidates.map((c) => ({
           driverId: c.driverId,
           etaMinutes: c.etaMinutes,
           distanceKm: c.distanceKm,
@@ -357,7 +364,7 @@ export class AIDispatchEngine {
 
     return success({
       processed: result.assignments.length,
-      assignments: result.assignments.map(a => a.jobId),
+      assignments: result.assignments.map((a) => a.jobId),
       unassigned: result.unassignedJobs,
     });
   }
@@ -369,10 +376,17 @@ export class AIDispatchEngine {
   async proactiveFleetRepositioning(params: {
     cityId: string;
     zones: Array<{ name: string; lat: number; lng: number; historicalDemand: number[] }>;
-  }): Promise<Result<Array<{ zone: string; predictedDemand: number; recommendedDrivers: number; peakProbability: number }>>> {
+  }): Promise<
+    Result<Array<{ zone: string; predictedDemand: number; recommendedDrivers: number; peakProbability: number }>>
+  > {
     if (!this.deps.predictions) return success([]);
 
-    const results: Array<{ zone: string; predictedDemand: number; recommendedDrivers: number; peakProbability: number }> = [];
+    const results: Array<{
+      zone: string;
+      predictedDemand: number;
+      recommendedDrivers: number;
+      peakProbability: number;
+    }> = [];
 
     for (const zone of params.zones) {
       const prediction = await this.deps.predictions.predictDemand({
@@ -400,7 +414,7 @@ export class AIDispatchEngine {
   /**
    * Pre-dispatch fraud check on the rider.
    */
-  private async preDispatchFraudCheck(input: AIDispatchInput) {
+  async preDispatchFraudCheck(input: AIDispatchInput) {
     if (!this.deps.fraud) return null;
 
     try {

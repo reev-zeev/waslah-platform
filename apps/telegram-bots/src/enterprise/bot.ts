@@ -4,7 +4,7 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
-import { BotsFinancialAdapter } from "../shared/bots-financials.js";
+import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class EnterpriseBot {
   private bot: TelegramBot;
@@ -148,9 +148,7 @@ export class EnterpriseBot {
     await this.bot.sendMessage({
       chatId,
       text: "💳 <b>باقات المؤسسات</b>\n\nاختر الباقة:",
-      replyMarkup: inlineKeyboard([
-        [{ text: "🏢 مؤسسة — 999 ر.س/شهر", callbackData: "ent_sub_plan:enterprise" }],
-      ]),
+      replyMarkup: inlineKeyboard([[{ text: "🏢 مؤسسة — 999 ر.س/شهر", callbackData: "ent_sub_plan:enterprise" }]]),
     });
   }
 
@@ -192,7 +190,7 @@ export class EnterpriseBot {
       const kb = inlineKeyboard([{ text: "🔗 إتمام الدفع", url: payment.approvalUrl }]);
       await this.bot.sendMessage({ chatId, text: msg, replyMarkup: kb });
     } else {
-      msg += `<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>`;
+      msg += "<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>";
       await this.bot.sendMessage({ chatId, text: msg });
     }
   }
@@ -209,7 +207,7 @@ export class EnterpriseBot {
     const lines = [
       "🏪 <b>نظرة عامة على الفروع</b>",
       "",
-      ...branches.map(b => `• ${b.name}: ${b.orders} طلب ${b.active ? "✅" : "❌"}`),
+      ...branches.map((b) => `• ${b.name}: ${b.orders} طلب ${b.active ? "✅" : "❌"}`),
     ];
 
     await this.bot.sendMessage({
@@ -280,10 +278,17 @@ export class EnterpriseBot {
     });
   }
 
-  async handleExecutiveReport(chatId: number, report: {
-    totalOrders: number; completedOrders: number; revenue: number; activeDrivers: number;
-    avgDeliveryTime: number; satisfactionRate: number
-  }) {
+  async handleExecutiveReport(
+    chatId: number,
+    report: {
+      totalOrders: number;
+      completedOrders: number;
+      revenue: number;
+      activeDrivers: number;
+      avgDeliveryTime: number;
+      satisfactionRate: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

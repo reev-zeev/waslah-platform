@@ -28,9 +28,15 @@ export class SupervisorBot {
     });
   }
 
-  async handleLiveMonitoring(chatId: number, zoneStats: {
-    total: number; available: number; busy: number; pending: number
-  }) {
+  async handleLiveMonitoring(
+    chatId: number,
+    zoneStats: {
+      total: number;
+      available: number;
+      busy: number;
+      pending: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -64,9 +70,16 @@ export class SupervisorBot {
     });
   }
 
-  async handleDriverIntervention(chatId: number, driver: {
-    id: string; name: string; status: string; currentRide?: string; location?: string
-  }) {
+  async handleDriverIntervention(
+    chatId: number,
+    driver: {
+      id: string;
+      name: string;
+      status: string;
+      currentRide?: string;
+      location?: string;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -76,7 +89,9 @@ export class SupervisorBot {
         `📌 الحالة: ${driver.status}`,
         driver.currentRide ? `🚗 الرحلة الحالية: ${driver.currentRide}` : "",
         driver.location ? `📍 الموقع: ${driver.location}` : "",
-      ].filter(Boolean).join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       replyMarkup: inlineKeyboard([
         [{ text: "🔇 تعليق", callbackData: `supervisor_suspend:${driver.id}` }],
         [{ text: "✅ إلغاء التعليق", callbackData: `supervisor_unsuspend:${driver.id}` }],
@@ -87,9 +102,16 @@ export class SupervisorBot {
     });
   }
 
-  async handleRideIntervention(chatId: number, ride: {
-    id: string; rider: string; driver?: string; status: string; created: string
-  }) {
+  async handleRideIntervention(
+    chatId: number,
+    ride: {
+      id: string;
+      rider: string;
+      driver?: string;
+      status: string;
+      created: string;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -99,7 +121,9 @@ export class SupervisorBot {
         ride.driver ? `🚗 السائق: ${ride.driver}` : "🚗 لم يعين بعد",
         `📌 الحالة: ${ride.status}`,
         `🕐 الإنشاء: ${ride.created}`,
-      ].filter(Boolean).join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       replyMarkup: inlineKeyboard([
         [{ text: "🔄 إعادة التوزيع", callbackData: `supervisor_redispatch:${ride.id}` }],
         [{ text: "❌ إلغاء الطلب", callbackData: `supervisor_cancel_ride:${ride.id}` }],
@@ -110,14 +134,21 @@ export class SupervisorBot {
     });
   }
 
-  async handleAlerts(chatId: number, alerts: Array<{
-    type: string; message: string; severity: string; time: string
-  }>) {
+  async handleAlerts(
+    chatId: number,
+    alerts: Array<{
+      type: string;
+      message: string;
+      severity: string;
+      time: string;
+    }>,
+  ) {
     const lines = [
       "⚠️ <b>التنبيهات</b>",
       "",
-      ...alerts.map(a =>
-        `${a.severity === "critical" ? "🔴" : a.severity === "high" ? "🟠" : "🟡"} [${a.type}] ${a.message} — ${a.time}`
+      ...alerts.map(
+        (a) =>
+          `${a.severity === "critical" ? "🔴" : a.severity === "high" ? "🟠" : "🟡"} [${a.type}] ${a.message} — ${a.time}`,
       ),
     ];
 

@@ -9,21 +9,21 @@
  * تُربط داخل PaymentService لضمانات على مستوى كل عملية.
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
 import { createHash } from "node:crypto";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 // ============================================================
 // 1. Webhook Guard — منع إعادة التشغيل والازدواج
 // ============================================================
 
 export interface WebhookReceipt {
-  eventId: string;          // معرّف الحدث الفريد (من البوابة)
+  eventId: string; // معرّف الحدث الفريد (من البوابة)
   gateway: string;
   eventType: string;
   paymentId: string;
   status: string;
   receivedAt: Date;
-  hash: string;             // بصمة الحمولة (تكشف إعادة إرسال نفس الحدث)
+  hash: string; // بصمة الحمولة (تكشف إعادة إرسال نفس الحدث)
 }
 
 export interface WebhookGuardRepo {
@@ -102,18 +102,18 @@ export class WebhookGuard {
 // ============================================================
 
 export interface RetryPolicy {
-  maxAttempts: number;          // أقصى عدد محاولات
-  baseDelayMs: number;          // تأخير أساسي
-  maxDelayMs: number;           // سقف تأخير
-  backoffFactor: number;        // معامل التراجع الأسّي
-  jitterRatio: number;          // تشويش 0..1 لمنع «عاصفة الثواني»
+  maxAttempts: number; // أقصى عدد محاولات
+  baseDelayMs: number; // تأخير أساسي
+  maxDelayMs: number; // سقف تأخير
+  backoffFactor: number; // معامل التراجع الأسّي
+  jitterRatio: number; // تشويش 0..1 لمنع «عاصفة الثواني»
   retryableStatuses: Set<string>; // حالات قابلة لإعادة المحاولة
 }
 
 export const DEFAULT_RETRY_POLICY: RetryPolicy = {
-  maxAttempts: 4,               // الأصلية + 3 إعادة
-  baseDelayMs: 60_000,          // دقيقة
-  maxDelayMs: 30 * 60_000,      // سقف 30 دقيقة
+  maxAttempts: 4, // الأصلية + 3 إعادة
+  baseDelayMs: 60_000, // دقيقة
+  maxDelayMs: 30 * 60_000, // سقف 30 دقيقة
   backoffFactor: 2,
   jitterRatio: 0.1,
   retryableStatuses: new Set(["processing", "pending", "requires_action"]),
@@ -129,37 +129,42 @@ export interface RetryRepo {
     idempotencyKey: string;
   }): Promise<{ id: string }>;
   countAttempts(paymentRecordId: string): Promise<number>;
-  getDueRetries(now: Date, limit?: number): Promise<Array<{
-    paymentRecordId: string;
-    attemptNumber: number;
-    idempotencyKey: string;
-    gateway: string;
-    amount: number;
-    purpose: string;
-  }>>;
+  getDueRetries(
+    now: Date,
+    limit?: number,
+  ): Promise<
+    Array<{
+      paymentRecordId: string;
+      attemptNumber: number;
+      idempotencyKey: string;
+      gateway: string;
+      amount: number;
+      purpose: string;
+    }>
+  >;
   /** حجز ذرّي لعملية قبل إعادة محاولتها (منع التزامن) */
   claimForRetry(paymentRecordId: string, attemptNumber: number): Promise<boolean>;
   markAttemptCompleted(paymentRecordId: string, attemptNumber: number): Promise<void>;
 }
 
 export class RetryEngine {
-  constructor(private repo: RetryRepo, private policy: RetryPolicy = DEFAULT_RETRY_POLICY) {}
+  constructor(
+    private repo: RetryRepo,
+    private policy: RetryPolicy = DEFAULT_RETRY_POLICY,
+  ) {}
 
   /** تأخير المحاولة nth مع تشويش */
   delayForAttempt(attemptNumber: number): number {
     const raw = Math.min(
-      this.policy.baseDelayMs * Math.pow(this.policy.backoffFactor, attemptNumber - 1),
-      this.policy.maxDelayMs
+      this.policy.baseDelayMs * this.policy.backoffFactor ** (attemptNumber - 1),
+      this.policy.maxDelayMs,
     );
     const jitter = raw * (Math.random() * this.policy.jitterRatio * 2 - this.policy.jitterRatio);
     return Math.max(1_000, Math.round(raw + jitter));
   }
 
   canRetry(status: string, attemptNumber: number): boolean {
-    return (
-      attemptNumber <= this.policy.maxAttempts &&
-      this.policy.retryableStatuses.has(status)
-    );
+    return attemptNumber <= this.policy.maxAttempts && this.policy.retryableStatuses.has(status);
   }
 
   /** حدد الجدولة: رقم المحاولة القادمة + التأخير، أو «استسلم» */
@@ -179,7 +184,7 @@ export class RetryEngine {
 export interface ChargeLock {
   idempotencyKey: string;
   paymentRecordId: string;
-  status: string;              // claimed | processing | settled | void
+  status: string; // claimed | processing | settled | void
   lockedAt: Date;
   expiresAt: Date;
 }

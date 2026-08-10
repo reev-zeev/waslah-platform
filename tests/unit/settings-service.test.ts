@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { SettingsService, type SettingsRepository } from "../../packages/application/settings/index.js";
+import { type SettingsRepository, SettingsService } from "../../packages/application/settings/index.js";
 
 class FakeSettingsRepo implements SettingsRepository {
   store = new Map<string, { value: string; value_type: string }>();

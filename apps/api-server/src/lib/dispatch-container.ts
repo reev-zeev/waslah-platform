@@ -9,10 +9,14 @@
  * وتنتج: AIDispatchEngine جاهز للاستخدام + DispatchSweep دوري
  */
 
-import { AIDispatchEngine, type AIDispatchRepository, type AIGeoService } from "@waslah/application/dispatch/ai-dispatch.js";
+import {
+  AIDispatchEngine,
+  type AIDispatchRepository,
+  type AIGeoService,
+} from "@waslah/application/dispatch/ai-dispatch.js";
 import { DispatchSweep, type SweepRepository } from "@waslah/application/dispatch/dispatch-sweep.js";
-import { AIMatchingEngine } from "@waslah/infrastructure/ai/matching.js";
 import { FraudDetectionSystem } from "@waslah/infrastructure/ai/fraud.js";
+import { AIMatchingEngine } from "@waslah/infrastructure/ai/matching.js";
 import { AIPredictions } from "@waslah/infrastructure/ai/predictions.js";
 import { getAdminClient } from "@waslah/infrastructure/supabase/client.js";
 
@@ -26,8 +30,14 @@ export class SupabaseDispatchRepository implements AIDispatchRepository, SweepRe
   // ---- AIDispatchRepository ----
 
   async findNearbyDrivers(params: {
-    lat: number; lng: number; radiusKm: number; serviceType: string;
-    limit: number; requireSubscription: boolean; cityId: string; genderPref?: string;
+    lat: number;
+    lng: number;
+    radiusKm: number;
+    serviceType: string;
+    limit: number;
+    requireSubscription: boolean;
+    cityId: string;
+    genderPref?: string;
   }) {
     const { data, error } = await this.db.rpc("nearby_drivers", {
       _lat: params.lat,
@@ -62,10 +72,7 @@ export class SupabaseDispatchRepository implements AIDispatchRepository, SweepRe
 
   async getDriverLocations(driverIds: string[]) {
     if (driverIds.length === 0) return [];
-    const { data } = await this.db
-      .from("drivers")
-      .select("id, last_lat, last_lng")
-      .in("id", driverIds);
+    const { data } = await this.db.from("drivers").select("id, last_lat, last_lng").in("id", driverIds);
     return (data ?? [])
       .filter((d: any) => d.last_lat != null && d.last_lng != null)
       .map((d: any) => ({ driverId: d.id, lat: d.last_lat, lng: d.last_lng }));
@@ -73,7 +80,7 @@ export class SupabaseDispatchRepository implements AIDispatchRepository, SweepRe
 
   async createOffers(rideId: string, driverIds: string[], expiresAt: Date) {
     if (driverIds.length === 0) return;
-    const rows = driverIds.map(driverId => ({
+    const rows = driverIds.map((driverId) => ({
       ride_id: rideId,
       driver_id: driverId,
       expires_at: expiresAt.toISOString(),
@@ -226,10 +233,7 @@ export class OSRMGeoService implements AIGeoService {
 
   async etaMatrix(origin: { lat: number; lng: number }, destinations: Array<{ lat: number; lng: number }>) {
     if (destinations.length === 0) return [];
-    const coords = [
-      `${origin.lng},${origin.lat}`,
-      ...destinations.map(d => `${d.lng},${d.lat}`),
-    ].join(";");
+    const coords = [`${origin.lng},${origin.lat}`, ...destinations.map((d) => `${d.lng},${d.lat}`)].join(";");
 
     try {
       const res = await fetch(`${this.baseUrl}/table/v1/driving/${coords}?annotations=duration,distance`);

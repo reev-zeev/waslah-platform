@@ -6,8 +6,8 @@
 import type { PaymentGateway } from "@waslah/domain/financial/index.js";
 
 export interface CreatePaymentInput {
-  amount: number;            // in smallest unit (halalas for SAR)
-  currency: string;          // "SAR"
+  amount: number; // in smallest unit (halalas for SAR)
+  currency: string; // "SAR"
   description: string;
   metadata?: Record<string, unknown>;
   customer?: { id?: string; email?: string; phone?: string; name?: string };
@@ -17,15 +17,15 @@ export interface CreatePaymentInput {
 
 export interface CreatePaymentResult {
   gateway: PaymentGateway;
-  paymentId: string;         // gateway payment id
-  clientSecret?: string;     // for client-side confirmation
-  approvalUrl?: string;      // redirect URL (3DS / hosted page)
+  paymentId: string; // gateway payment id
+  clientSecret?: string; // for client-side confirmation
+  approvalUrl?: string; // redirect URL (3DS / hosted page)
   status: "pending" | "requires_action" | "succeeded" | "failed";
 }
 
 export interface PaymentEvent {
   gateway: PaymentGateway;
-  eventType: string;         // e.g. payment_intent.succeeded
+  eventType: string; // e.g. payment_intent.succeeded
   paymentId: string;
   status: "succeeded" | "failed" | "pending" | "refunded";
   amount: number;
@@ -36,7 +36,7 @@ export interface PaymentEvent {
 
 export interface RefundInput {
   paymentId: string;
-  amount?: number;           // partial refund if omitted = full
+  amount?: number; // partial refund if omitted = full
   reason?: string;
 }
 

@@ -4,7 +4,7 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
-import { BotsFinancialAdapter } from "../shared/bots-financials.js";
+import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class MerchantBot {
   private bot: TelegramBot;
@@ -140,13 +140,20 @@ export class MerchantBot {
     });
   }
 
-  async handleNewOrder(chatId: number, order: {
-    id: string; customerName: string; items: string[]; total: number; note?: string
-  }) {
+  async handleNewOrder(
+    chatId: number,
+    order: {
+      id: string;
+      customerName: string;
+      items: string[];
+      total: number;
+      note?: string;
+    },
+  ) {
     const lines = [
       "🆕 <b>طلب جديد!</b>",
       `👤 العميل: ${order.customerName}`,
-      `📦 المنتجات:\n${order.items.map(i => `  • ${i}`).join("\n")}`,
+      `📦 المنتجات:\n${order.items.map((i) => `  • ${i}`).join("\n")}`,
       `💰 المجموع: ${order.total} ر.س`,
     ];
     if (order.note) lines.push(`📝 ملاحظة: ${order.note}`);
@@ -192,9 +199,16 @@ export class MerchantBot {
     });
   }
 
-  async handleSalesReport(chatId: number, report: {
-    today: number; week: number; month: number; orders: number; avgOrder: number
-  }) {
+  async handleSalesReport(
+    chatId: number,
+    report: {
+      today: number;
+      week: number;
+      month: number;
+      orders: number;
+      avgOrder: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -296,7 +310,7 @@ export class MerchantBot {
       const kb = inlineKeyboard([{ text: "🔗 إتمام الدفع", url: payment.approvalUrl }]);
       await this.bot.sendMessage({ chatId, text: msg, replyMarkup: kb });
     } else {
-      msg += `<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>`;
+      msg += "<i>سيتم تأكيد الاشتراك تلقائياً عند اكتمال الدفع.</i>";
       await this.bot.sendMessage({ chatId, text: msg });
     }
   }

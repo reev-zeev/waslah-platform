@@ -5,7 +5,9 @@
 
 export abstract class ValueObject<T> {
   constructor(protected readonly _value: T) {}
-  get value(): T { return this._value; }
+  get value(): T {
+    return this._value;
+  }
   equals(other: ValueObject<T>): boolean {
     return JSON.stringify(this._value) === JSON.stringify(other._value);
   }
@@ -28,8 +30,10 @@ export abstract class Entity<TId> {
 }
 
 export abstract class AggregateRoot<TId> extends Entity<TId> {
-  protected _version: number = 1;
-  get version(): number { return this._version; }
+  protected _version = 1;
+  get version(): number {
+    return this._version;
+  }
 }
 
 export interface DomainEvent {

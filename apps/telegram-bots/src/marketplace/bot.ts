@@ -28,15 +28,22 @@ export class MarketplaceBot {
     });
   }
 
-  async handleBrowseProducts(chatId: number, products: Array<{
-    id: string; name: string; price: number; seller: string; rating: number; image?: string
-  }>, category?: string) {
+  async handleBrowseProducts(
+    chatId: number,
+    products: Array<{
+      id: string;
+      name: string;
+      price: number;
+      seller: string;
+      rating: number;
+      image?: string;
+    }>,
+    category?: string,
+  ) {
     const lines = [
       `🛍️ <b>${category || "جميع المنتجات"}</b>`,
       "",
-      ...products.map(p =>
-        `• ${p.name} — ${p.price} ر.س — 👤 ${p.seller} ⭐${p.rating.toFixed(1)}`
-      ),
+      ...products.map((p) => `• ${p.name} — ${p.price} ر.س — 👤 ${p.seller} ⭐${p.rating.toFixed(1)}`),
     ];
 
     await this.bot.sendMessage({
@@ -50,10 +57,19 @@ export class MarketplaceBot {
     });
   }
 
-  async handleProductDetail(chatId: number, product: {
-    id: string; name: string; description: string; price: number;
-    seller: string; sellerRating: number; category: string; available: boolean
-  }) {
+  async handleProductDetail(
+    chatId: number,
+    product: {
+      id: string;
+      name: string;
+      description: string;
+      price: number;
+      seller: string;
+      sellerRating: number;
+      category: string;
+      available: boolean;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -81,14 +97,22 @@ export class MarketplaceBot {
     });
   }
 
-  async handleMyProducts(chatId: number, products: Array<{
-    id: string; name: string; price: number; views: number; orders: number; available: boolean
-  }>) {
+  async handleMyProducts(
+    chatId: number,
+    products: Array<{
+      id: string;
+      name: string;
+      price: number;
+      views: number;
+      orders: number;
+      available: boolean;
+    }>,
+  ) {
     const lines = [
       "📋 <b>منتجاتي</b>",
       "",
-      ...products.map(p =>
-        `• ${p.name} — ${p.price} ر.س — 👁️ ${p.views} — 🛒 ${p.orders} طلب — ${p.available ? "✅" : "❌"}`
+      ...products.map(
+        (p) => `• ${p.name} — ${p.price} ر.س — 👁️ ${p.views} — 🛒 ${p.orders} طلب — ${p.available ? "✅" : "❌"}`,
       ),
     ];
 
@@ -104,10 +128,18 @@ export class MarketplaceBot {
     });
   }
 
-  async handleNewOrder(chatId: number, order: {
-    id: string; product: string; quantity: number; total: number; customer: string;
-    deliveryAddress: string; paymentMethod: string
-  }) {
+  async handleNewOrder(
+    chatId: number,
+    order: {
+      id: string;
+      product: string;
+      quantity: number;
+      total: number;
+      customer: string;
+      deliveryAddress: string;
+      paymentMethod: string;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -147,9 +179,14 @@ export class MarketplaceBot {
     });
   }
 
-  async handleSellerRating(chatId: number, stats: {
-    avgRating: number; totalRatings: number; positivePercent: number
-  }) {
+  async handleSellerRating(
+    chatId: number,
+    stats: {
+      avgRating: number;
+      totalRatings: number;
+      positivePercent: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -162,15 +199,20 @@ export class MarketplaceBot {
     });
   }
 
-  async handleSearchResults(chatId: number, query: string, results: Array<{
-    id: string; name: string; price: number; seller: string
-  }>) {
+  async handleSearchResults(
+    chatId: number,
+    query: string,
+    results: Array<{
+      id: string;
+      name: string;
+      price: number;
+      seller: string;
+    }>,
+  ) {
     const lines = [
       `🔍 <b>نتائج البحث: "${query}"</b>`,
       "",
-      ...results.map(r =>
-        `• ${r.name} — ${r.price} ر.س — 👤 ${r.seller}`
-      ),
+      ...results.map((r) => `• ${r.name} — ${r.price} ر.س — 👤 ${r.seller}`),
     ];
 
     await this.bot.sendMessage({

@@ -9,7 +9,7 @@
  * مع إعادة قراءة دورية (TTL) لالتقاط تغييرات لوحة الإدارة.
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface SettingsRepository {
   getSetting(key: string): Promise<{ key: string; value: string; value_type: string } | null>;
@@ -31,7 +31,10 @@ export class SettingsService implements SettingsCache {
   private cache = new Map<string, { value: string; fetchedAt: number }>();
   private ttlMs: number;
 
-  constructor(private repo: SettingsRepository, ttlMs: number = DEFAULT_TTL_MS) {
+  constructor(
+    private repo: SettingsRepository,
+    ttlMs: number = DEFAULT_TTL_MS,
+  ) {
     this.ttlMs = ttlMs;
   }
 
@@ -78,7 +81,12 @@ export class SettingsService implements SettingsCache {
   }
 
   /** تعيين إعداد (لوحة الإدارة) مع إبطال الذاكرة */
-  async set(key: string, value: string, valueType = "string", by?: string): Promise<Result<{ key: string; value: string }>> {
+  async set(
+    key: string,
+    value: string,
+    valueType = "string",
+    by?: string,
+  ): Promise<Result<{ key: string; value: string }>> {
     try {
       await this.repo.setSetting(key, value, valueType, by);
       this.cache.set(key, { value, fetchedAt: Date.now() });

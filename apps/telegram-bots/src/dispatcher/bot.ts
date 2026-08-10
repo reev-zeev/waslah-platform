@@ -28,14 +28,22 @@ export class DispatcherBot {
     });
   }
 
-  async handlePendingOrders(chatId: number, orders: Array<{
-    id: string; type: string; pickup: string; dropoff: string; waitTime: string
-  }>) {
+  async handlePendingOrders(
+    chatId: number,
+    orders: Array<{
+      id: string;
+      type: string;
+      pickup: string;
+      dropoff: string;
+      waitTime: string;
+    }>,
+  ) {
     const lines = [
       "📋 <b>طلبات بانتظار التوزيع</b>",
       "",
-      ...orders.map(o =>
-        `• #${o.id.slice(0, 8)} [${o.type === "ride" ? "🚖" : "📦"}] ${o.pickup} → ${o.dropoff} — ⏱ ${o.waitTime}`
+      ...orders.map(
+        (o) =>
+          `• #${o.id.slice(0, 8)} [${o.type === "ride" ? "🚖" : "📦"}] ${o.pickup} → ${o.dropoff} — ⏱ ${o.waitTime}`,
       ),
     ];
 
@@ -68,14 +76,22 @@ export class DispatcherBot {
     });
   }
 
-  async handleAvailableDrivers(chatId: number, drivers: Array<{
-    id: string; name: string; distance: number; rating: number; mode: string
-  }>) {
+  async handleAvailableDrivers(
+    chatId: number,
+    drivers: Array<{
+      id: string;
+      name: string;
+      distance: number;
+      rating: number;
+      mode: string;
+    }>,
+  ) {
     const lines = [
       "🚗 <b>السائقون المتاحون</b>",
       "",
-      ...drivers.map(d =>
-        `• ${d.name} — 📏 ${d.distance.toFixed(1)} كم — ⭐${d.rating.toFixed(1)} — ${d.mode === "ride" ? "🚖" : d.mode === "delivery" ? "📦" : "🔄"}`
+      ...drivers.map(
+        (d) =>
+          `• ${d.name} — 📏 ${d.distance.toFixed(1)} كم — ⭐${d.rating.toFixed(1)} — ${d.mode === "ride" ? "🚖" : d.mode === "delivery" ? "📦" : "🔄"}`,
       ),
     ];
 
@@ -89,9 +105,15 @@ export class DispatcherBot {
     });
   }
 
-  async handleDispatchStats(chatId: number, stats: {
-    autoAssigned: number; manualAssigned: number; pending: number; avgTime: number
-  }) {
+  async handleDispatchStats(
+    chatId: number,
+    stats: {
+      autoAssigned: number;
+      manualAssigned: number;
+      pending: number;
+      avgTime: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

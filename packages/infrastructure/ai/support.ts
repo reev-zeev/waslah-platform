@@ -3,7 +3,7 @@
  * ردود تلقائية، تلخيص شكاوى، اقتراح إجراءات
  */
 
-import { AIGateway, defaultAI } from "./gateway.js";
+import { type AIGateway, defaultAI } from "./gateway.js";
 
 export interface SupportTicket {
   id: string;
@@ -39,15 +39,17 @@ export class SmartSupport {
 التصنيفات الممكنة: استفسار عام، مشكلة دفع، شكوى سائق، مشكلة توصيل، إلغاء واسترداد، مشكلة تقنية، أخرى.
 إذا كانت المشكلة معقدة أو حساسة، اجعل requiresHuman = true.
 رد بـ JSON: { reply, confidence 0-1, requiresHuman bool, suggestedAction, category }`,
-      JSON.stringify(ticket)
+      JSON.stringify(ticket),
     );
 
-    return result || {
-      reply: "شكراً لتواصلك. تم إرسال طلبك لفريق الدعم وسيتم الرد عليك قريباً.",
-      confidence: 0.3,
-      requiresHuman: true,
-      category: "أخرى",
-    };
+    return (
+      result || {
+        reply: "شكراً لتواصلك. تم إرسال طلبك لفريق الدعم وسيتم الرد عليك قريباً.",
+        confidence: 0.3,
+        requiresHuman: true,
+        category: "أخرى",
+      }
+    );
   }
 
   /** Summarize a long conversation */
@@ -66,30 +68,35 @@ export class SmartSupport {
       `لخّص المحادثة التالية بدعم العملاء.
 استخرج: ملخص، النقاط الرئيسية، المشاعر العامة، الإجراء المقترح.
 رد بـ JSON: { summary, keyPoints: [], sentiment, suggestedAction }`,
-      JSON.stringify(messages.slice(-20))
+      JSON.stringify(messages.slice(-20)),
     );
 
-    return result || {
-      summary: "تعذر تلخيص المحادثة",
-      keyPoints: [],
-      sentiment: "محايد",
-      suggestedAction: "مراجعة يدوية",
-    };
+    return (
+      result || {
+        summary: "تعذر تلخيص المحادثة",
+        keyPoints: [],
+        sentiment: "محايد",
+        suggestedAction: "مراجعة يدوية",
+      }
+    );
   }
 
   /** Generate common Q&A responses */
   async getQuickResponse(topic: string): Promise<string> {
     const responses: Record<string, string> = {
       where_order: "📦 يمكنك تتبع طلبك عبر بوت العميل > زر 'تتبع الطلب'. أدخل رقم الطلب لمعرفة حالته.",
-      payment_issue: "💳 لمشاكل الدفع، تأكد من:\n1. رصيد كافٍ في المحفظة\n2. صحة بيانات البطاقة\n3. تجربة طريقة دفع أخرى\nإذا استمرت المشكلة، تواصل مع فريق الدعم.",
-      cancel_refund: "❌ سياسة الإلغاء:\n• قبل قبول السائق: إلغاء مجاني\n• بعد القبول: قد تطبق رسوم\n• يتم الرد خلال 3 أيام عمل",
-      driver_complaint: "🚗 للإبلاغ عن سائق:\nيرجى تقديم:\n• رقم الرحلة\n• وصف المشكلة\n• أي إثبات (صورة)\nسيتم التحقيق خلال 24 ساعة",
+      payment_issue:
+        "💳 لمشاكل الدفع، تأكد من:\n1. رصيد كافٍ في المحفظة\n2. صحة بيانات البطاقة\n3. تجربة طريقة دفع أخرى\nإذا استمرت المشكلة، تواصل مع فريق الدعم.",
+      cancel_refund:
+        "❌ سياسة الإلغاء:\n• قبل قبول السائق: إلغاء مجاني\n• بعد القبول: قد تطبق رسوم\n• يتم الرد خلال 3 أيام عمل",
+      driver_complaint:
+        "🚗 للإبلاغ عن سائق:\nيرجى تقديم:\n• رقم الرحلة\n• وصف المشكلة\n• أي إثبات (صورة)\nسيتم التحقيق خلال 24 ساعة",
       rating_issue: "⭐ لا يمكن تغيير التقييم بعد إرساله.\nللاستفسار، تواصل مع الدعم وسنراجع الحالة.",
     };
 
-    return responses[topic] || await this.ai.ask(
-      "أنت مساعد دعم منصة وُصلة. قدّم رداً مفيداً بالعربية على الاستفسار التالي:",
-      topic
+    return (
+      responses[topic] ||
+      (await this.ai.ask("أنت مساعد دعم منصة وُصلة. قدّم رداً مفيداً بالعربية على الاستفسار التالي:", topic))
     );
   }
 
@@ -110,7 +117,7 @@ export class SmartSupport {
 الأقسام: الدعم المالي، الدعم الفني، العمليات، خدمة العملاء، الامتثال.
 الأولوية: low, normal, high, critical.
 رد بـ JSON: { category, priority, estimatedResolution, department }`,
-      JSON.stringify(ticket)
+      JSON.stringify(ticket),
     );
 
     if (result) {

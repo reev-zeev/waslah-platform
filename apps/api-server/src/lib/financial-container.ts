@@ -9,34 +9,46 @@
  * وتنتج: WalletService + PaymentService + InvoiceService جاهزة للاستخدام
  */
 
-import { WalletService, type WalletRepository } from "@waslah/application/financial/wallet-service.js";
-import { PaymentService, type PaymentRepository } from "@waslah/application/financial/payment-service.js";
-import { InvoiceService, type InvoiceRepository } from "@waslah/application/financial/invoice-service.js";
-import { SubscriptionService, type SubscriptionRepo } from "@waslah/application/financial/subscription-service.js";
-import { setPlanPrice } from "@waslah/domain/subscription/index.js";
-import { SettingsService, type SettingsRepository } from "@waslah/application/settings/index.js";
-import { ReportingService, type ReportingRepository } from "@waslah/application/financial/reporting-service.js";
+import { type InvoiceRepository, InvoiceService } from "@waslah/application/financial/invoice-service.js";
 import {
-  WebhookGuard, RetryEngine, DoubleChargeGuard,
-  type WebhookGuardRepo, type RetryRepo, type DoubleChargeRepo,
-  type WebhookReceipt,
   DEFAULT_RETRY_POLICY,
+  DoubleChargeGuard,
+  type DoubleChargeRepo,
+  RetryEngine,
+  type RetryRepo,
+  WebhookGuard,
+  type WebhookGuardRepo,
+  type WebhookReceipt,
 } from "@waslah/application/financial/payment-safety.js";
+import { type PaymentRepository, PaymentService } from "@waslah/application/financial/payment-service.js";
+import { type ReportingRepository, ReportingService } from "@waslah/application/financial/reporting-service.js";
+import { type SubscriptionRepo, SubscriptionService } from "@waslah/application/financial/subscription-service.js";
+import { type WalletRepository, WalletService } from "@waslah/application/financial/wallet-service.js";
+import { type SettingsRepository, SettingsService } from "@waslah/application/settings/index.js";
+import { setPlanPrice } from "@waslah/domain/subscription/index.js";
+import type { PaymentEvent } from "@waslah/infrastructure/payment/gateway.js";
 import { paymentGatewayRegistry } from "@waslah/infrastructure/payment/index.js";
-import { StripeGateway } from "@waslah/infrastructure/payment/stripe.js";
 import { MadaGateway, SadadGateway } from "@waslah/infrastructure/payment/mada.js";
 import { STCPayGateway } from "@waslah/infrastructure/payment/stcpay.js";
+import { StripeGateway } from "@waslah/infrastructure/payment/stripe.js";
 import { TelegramPaymentsGateway } from "@waslah/infrastructure/payment/telegram-payments.js";
 import { getAdminClient } from "@waslah/infrastructure/supabase/client.js";
-import type { PaymentEvent } from "@waslah/infrastructure/payment/gateway.js";
 
 // ============================================================
 // Supabase repository adapter
 // ============================================================
 
 export class SupabaseFinancialRepository
-  implements WalletRepository, PaymentRepository, InvoiceRepository, SubscriptionRepo,
-    WebhookGuardRepo, RetryRepo, DoubleChargeRepo, SettingsRepository, ReportingRepository
+  implements
+    WalletRepository,
+    PaymentRepository,
+    InvoiceRepository,
+    SubscriptionRepo,
+    WebhookGuardRepo,
+    RetryRepo,
+    DoubleChargeRepo,
+    SettingsRepository,
+    ReportingRepository
 {
   private db = getAdminClient();
 
@@ -166,10 +178,7 @@ export class SupabaseFinancialRepository
   }
 
   async failTransaction(txId: string, reason: string) {
-    await this.db
-      .from("transactions")
-      .update({ status: "failed", description: reason })
-      .eq("id", txId);
+    await this.db.from("transactions").update({ status: "failed", description: reason }).eq("id", txId);
   }
 
   // ---- PaymentRepository ----
@@ -497,19 +506,31 @@ export class SupabaseFinancialRepository
   }
 
   async cancel(id: string) {
-    await this.db.from("subscriptions").update({ status: "cancelled", auto_renew: false, updated_at: new Date().toISOString() }).eq("id", id);
+    await this.db
+      .from("subscriptions")
+      .update({ status: "cancelled", auto_renew: false, updated_at: new Date().toISOString() })
+      .eq("id", id);
   }
 
   async expire(id: string) {
-    await this.db.from("subscriptions").update({ status: "expired", updated_at: new Date().toISOString() }).eq("id", id);
+    await this.db
+      .from("subscriptions")
+      .update({ status: "expired", updated_at: new Date().toISOString() })
+      .eq("id", id);
   }
 
   async updatePlan(id: string, plan: string, priceSar: number) {
-    await this.db.from("subscriptions").update({ plan, price_sar: priceSar, updated_at: new Date().toISOString() }).eq("id", id);
+    await this.db
+      .from("subscriptions")
+      .update({ plan, price_sar: priceSar, updated_at: new Date().toISOString() })
+      .eq("id", id);
   }
 
   async updateAutoRenew(id: string, autoRenew: boolean) {
-    await this.db.from("subscriptions").update({ auto_renew: autoRenew, updated_at: new Date().toISOString() }).eq("id", id);
+    await this.db
+      .from("subscriptions")
+      .update({ auto_renew: autoRenew, updated_at: new Date().toISOString() })
+      .eq("id", id);
   }
 
   // ============================================================
@@ -517,7 +538,11 @@ export class SupabaseFinancialRepository
   // ============================================================
 
   async getSetting(key: string) {
-    const { data } = await this.db.from("platform_settings").select("key, value, value_type").eq("key", key).maybeSingle();
+    const { data } = await this.db
+      .from("platform_settings")
+      .select("key, value, value_type")
+      .eq("key", key)
+      .maybeSingle();
     if (!data) return null;
     return { key: data.key, value: data.value, value_type: data.value_type };
   }
@@ -542,16 +567,15 @@ export class SupabaseFinancialRepository
   // ============================================================
 
   async getPaymentSummary(opts?: { from?: Date; to?: Date }) {
-    let query = this.db
-      .from("payment_records")
-      .select("status, amount, gateway");
+    let query = this.db.from("payment_records").select("status, amount, gateway");
     if (opts?.from) query = query.gte("created_at", opts.from.toISOString());
     if (opts?.to) query = query.lte("created_at", opts.to.toISOString());
     const { data } = await query;
     const rows = data ?? [];
 
     const countBy = (s: string) => rows.filter((r: any) => r.status === s).length;
-    const sumBy = (s: string) => rows.filter((r: any) => r.status === s).reduce((a: number, r: any) => a + (r.amount ?? 0), 0);
+    const sumBy = (s: string) =>
+      rows.filter((r: any) => r.status === s).reduce((a: number, r: any) => a + (r.amount ?? 0), 0);
 
     const byGatewayMap = new Map<string, { gateway: string; count: number; amount: number }>();
     for (const r of rows) {
@@ -641,9 +665,7 @@ export class SupabaseFinancialRepository
   }
 
   async getRevenueByPurpose(opts?: { from?: Date; to?: Date }) {
-    let query = this.db
-      .from("payment_records")
-      .select("purpose, amount, status");
+    let query = this.db.from("payment_records").select("purpose, amount, status");
     if (opts?.from) query = query.gte("created_at", opts.from.toISOString());
     if (opts?.to) query = query.lte("created_at", opts.to.toISOString());
     const { data } = await query;
@@ -711,9 +733,27 @@ export class SupabaseFinancialRepository
     }
     const r = Array.isArray(data) ? data[0] : data;
     if (!r?.acquired) {
-      return { acquired: false, existing: { idempotencyKey: key, paymentRecordId: r?.existing_record_id, status: r?.existing_status, lockedAt: new Date(), expiresAt: new Date() } };
+      return {
+        acquired: false,
+        existing: {
+          idempotencyKey: key,
+          paymentRecordId: r?.existing_record_id,
+          status: r?.existing_status,
+          lockedAt: new Date(),
+          expiresAt: new Date(),
+        },
+      };
     }
-    return { acquired: true, existing: { idempotencyKey: key, paymentRecordId: key, status: "claimed", lockedAt: new Date(), expiresAt: new Date() } };
+    return {
+      acquired: true,
+      existing: {
+        idempotencyKey: key,
+        paymentRecordId: key,
+        status: "claimed",
+        lockedAt: new Date(),
+        expiresAt: new Date(),
+      },
+    };
   }
 
   async releaseChargeLock(key: string) {
@@ -734,22 +774,34 @@ export class SupabaseFinancialRepository
   // ============================================================
 
   async createAttempt(record: {
-    paymentRecordId: string; attemptNumber: number; status: string; errorCode?: string; nextRetryAt?: Date; idempotencyKey: string;
+    paymentRecordId: string;
+    attemptNumber: number;
+    status: string;
+    errorCode?: string;
+    nextRetryAt?: Date;
+    idempotencyKey: string;
   }) {
-    const { data, error } = await this.db.from("payment_attempts").insert({
-      payment_record_id: record.paymentRecordId,
-      attempt_number: record.attemptNumber,
-      status: record.status,
-      error_code: record.errorCode,
-      idempotency_key: record.idempotencyKey,
-      next_retry_at: record.nextRetryAt?.toISOString(),
-    }).select("id").single();
+    const { data, error } = await this.db
+      .from("payment_attempts")
+      .insert({
+        payment_record_id: record.paymentRecordId,
+        attempt_number: record.attemptNumber,
+        status: record.status,
+        error_code: record.errorCode,
+        idempotency_key: record.idempotencyKey,
+        next_retry_at: record.nextRetryAt?.toISOString(),
+      })
+      .select("id")
+      .single();
     if (error) throw new Error(`createAttempt failed: ${error.message}`);
     return { id: data.id };
   }
 
   async countAttempts(paymentRecordId: string) {
-    const { count } = await this.db.from("payment_attempts").select("id", { count: "exact", head: true }).eq("payment_record_id", paymentRecordId);
+    const { count } = await this.db
+      .from("payment_attempts")
+      .select("id", { count: "exact", head: true })
+      .eq("payment_record_id", paymentRecordId);
     return count ?? 0;
   }
 
@@ -768,14 +820,16 @@ export class SupabaseFinancialRepository
       .is("completed_at", null)
       .order("next_retry_at", { ascending: true })
       .limit(limit);
-    return (data ?? []).filter((a: any) => a.payment_record).map((a: any) => ({
-      paymentRecordId: a.payment_record_id,
-      attemptNumber: a.attempt_number,
-      idempotencyKey: a.idempotency_key,
-      gateway: a.payment_record.gateway,
-      amount: a.payment_record.amount,
-      purpose: a.payment_record.purpose,
-    }));
+    return (data ?? [])
+      .filter((a: any) => a.payment_record)
+      .map((a: any) => ({
+        paymentRecordId: a.payment_record_id,
+        attemptNumber: a.attempt_number,
+        idempotencyKey: a.idempotency_key,
+        gateway: a.payment_record.gateway,
+        amount: a.payment_record.amount,
+        purpose: a.payment_record.purpose,
+      }));
   }
 
   async claimForRetry(paymentRecordId: string, attemptNumber: number) {
@@ -791,7 +845,8 @@ export class SupabaseFinancialRepository
   }
 
   async markAttemptCompleted(paymentRecordId: string, attemptNumber: number) {
-    await this.db.from("payment_attempts")
+    await this.db
+      .from("payment_attempts")
       .update({ completed_at: new Date().toISOString(), next_retry_at: null })
       .eq("payment_record_id", paymentRecordId)
       .eq("attempt_number", attemptNumber);
@@ -802,7 +857,9 @@ export class SupabaseFinancialRepository
 // Composition root
 // ============================================================
 
-export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "mada" | "sadad" | "stcpay" | "telegram"> }) {
+export function buildFinancialSystem(options?: {
+  gateways?: Array<"stripe" | "mada" | "sadad" | "stcpay" | "telegram">;
+}) {
   const repo = new SupabaseFinancialRepository();
 
   // Register payment gateways (only those with credentials available)
@@ -815,23 +872,23 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
     paymentGatewayRegistry.register(new MadaGateway(process.env.MOYASAR_API_KEY));
   }
   if (enabled.includes("sadad") && process.env.SADAD_MERCHANT_ID) {
-    paymentGatewayRegistry.register(new SadadGateway(
-      process.env.SADAD_MERCHANT_ID!,
-      process.env.SADAD_TERMINAL_ID || "",
-      process.env.SADAD_API_KEY || ""
-    ));
+    const sadadMerchantId = process.env.SADAD_MERCHANT_ID;
+    paymentGatewayRegistry.register(
+      new SadadGateway(sadadMerchantId, process.env.SADAD_TERMINAL_ID || "", process.env.SADAD_API_KEY || ""),
+    );
   }
   if (enabled.includes("stcpay") && process.env.STC_PAY_CLIENT_ID) {
-    paymentGatewayRegistry.register(new STCPayGateway(
-      process.env.STC_PAY_CLIENT_ID!,
-      process.env.STC_PAY_CLIENT_SECRET!
-    ));
+    const stcClientId = process.env.STC_PAY_CLIENT_ID;
+    const stcClientSecret = process.env.STC_PAY_CLIENT_SECRET || "";
+    paymentGatewayRegistry.register(new STCPayGateway(stcClientId, stcClientSecret));
   }
   if (enabled.includes("telegram") && process.env.TELEGRAM_PAYMENT_PROVIDER_TOKEN) {
-    paymentGatewayRegistry.register(new TelegramPaymentsGateway({
-      providerToken: process.env.TELEGRAM_PAYMENT_PROVIDER_TOKEN,
-      botToken: process.env.TELEGRAM_RIDER_BOT_TOKEN || "",
-    }));
+    paymentGatewayRegistry.register(
+      new TelegramPaymentsGateway({
+        providerToken: process.env.TELEGRAM_PAYMENT_PROVIDER_TOKEN,
+        botToken: process.env.TELEGRAM_RIDER_BOT_TOKEN || "",
+      }),
+    );
   }
 
   const walletService = new WalletService(repo);
@@ -846,7 +903,13 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
   });
   const doubleChargeGuard = new DoubleChargeGuard(repo);
 
-  const paymentService = new PaymentService(repo, walletService, paymentGatewayRegistry, webhookGuard, doubleChargeGuard);
+  const paymentService = new PaymentService(
+    repo,
+    walletService,
+    paymentGatewayRegistry,
+    webhookGuard,
+    doubleChargeGuard,
+  );
   const invoiceService = new InvoiceService(repo);
   const subscriptionService = new SubscriptionService(repo, invoiceService, paymentService);
 
@@ -942,7 +1005,21 @@ export function buildFinancialSystem(options?: { gateways?: Array<"stripe" | "ma
   // ---- Reporting: تقارير المدفوعات والاشتراكات للبوتات الإدارية ----
   const reportingService = new ReportingService(repo);
 
-  return { repo, walletService, paymentService, invoiceService, subscriptionService, webhookGuard, retryEngine, doubleChargeGuard, settingsService, loadSubscriptionPrices, reportingService, processDueRetries, registry: paymentGatewayRegistry };
+  return {
+    repo,
+    walletService,
+    paymentService,
+    invoiceService,
+    subscriptionService,
+    webhookGuard,
+    retryEngine,
+    doubleChargeGuard,
+    settingsService,
+    loadSubscriptionPrices,
+    reportingService,
+    processDueRetries,
+    registry: paymentGatewayRegistry,
+  };
 }
 
 export type FinancialSystem = ReturnType<typeof buildFinancialSystem>;

@@ -4,8 +4,8 @@
  */
 
 import { initializeSupabase } from "@waslah/infrastructure/supabase/client.js";
-import { buildFinancialSystem } from "./lib/financial-container.js";
 import type { BotsFinancials } from "../../telegram-bots/src/shared/bots-financials.js";
+import { buildFinancialSystem } from "./lib/financial-container.js";
 
 console.log("🚀 وُصلة API Server starting...");
 
@@ -20,7 +20,7 @@ export async function bootstrapFinancials(): Promise<BotsFinancials> {
   initializeSupabase(
     process.env.SUPABASE_URL ?? "",
     process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
-    process.env.SUPABASE_ANON_KEY ?? ""
+    process.env.SUPABASE_ANON_KEY ?? "",
   );
 
   const financial = buildFinancialSystem({});

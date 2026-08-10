@@ -28,14 +28,22 @@ export class DelegateBot {
     });
   }
 
-  async handleTaskList(chatId: number, tasks: Array<{
-    id: string; type: string; pickup: string; dropoff: string; status: string
-  }>) {
+  async handleTaskList(
+    chatId: number,
+    tasks: Array<{
+      id: string;
+      type: string;
+      pickup: string;
+      dropoff: string;
+      status: string;
+    }>,
+  ) {
     const lines = [
       "📋 <b>مهامي اليوم</b>",
       "",
-      ...tasks.map(t =>
-        `• #${t.id.slice(0, 8)} [${t.type === "pickup" ? "📦 استلام" : "🚚 توصيل"}] ${t.pickup} → ${t.dropoff} — ${t.status === "pending" ? "⏳ معلق" : t.status === "in_progress" ? "🔄 قيد التنفيذ" : "✅ مكتمل"}`
+      ...tasks.map(
+        (t) =>
+          `• #${t.id.slice(0, 8)} [${t.type === "pickup" ? "📦 استلام" : "🚚 توصيل"}] ${t.pickup} → ${t.dropoff} — ${t.status === "pending" ? "⏳ معلق" : t.status === "in_progress" ? "🔄 قيد التنفيذ" : "✅ مكتمل"}`,
       ),
     ];
 
@@ -49,9 +57,17 @@ export class DelegateBot {
     });
   }
 
-  async handleNewTask(chatId: number, task: {
-    id: string; pickup: string; dropoff: string; contactName: string; contactPhone: string; note?: string
-  }) {
+  async handleNewTask(
+    chatId: number,
+    task: {
+      id: string;
+      pickup: string;
+      dropoff: string;
+      contactName: string;
+      contactPhone: string;
+      note?: string;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [
@@ -62,7 +78,9 @@ export class DelegateBot {
         `👤 جهة الاتصال: ${task.contactName}`,
         `📱 الجوال: ${task.contactPhone}`,
         task.note ? `📝 ملاحظة: ${task.note}` : "",
-      ].filter(Boolean).join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
       replyMarkup: inlineKeyboard([
         [
           { text: "✅ استلام المهمة", callbackData: `delegate_accept:${task.id}` },
@@ -99,9 +117,15 @@ export class DelegateBot {
     });
   }
 
-  async handleStats(chatId: number, stats: {
-    completedToday: number; pending: number; rating: number; distance: number
-  }) {
+  async handleStats(
+    chatId: number,
+    stats: {
+      completedToday: number;
+      pending: number;
+      rating: number;
+      distance: number;
+    },
+  ) {
     await this.bot.sendMessage({
       chatId,
       text: [

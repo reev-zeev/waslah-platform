@@ -18,7 +18,7 @@ export class Failure<T, E> {
   constructor(
     public readonly code: E,
     public readonly message: string,
-    public readonly details?: Record<string, unknown>
+    public readonly details?: Record<string, unknown>,
   ) {}
   /** getter مريح: بعد التحقق من !ok يمكن الوصول إلى res.error.code/message */
   get error(): this {
@@ -36,7 +36,7 @@ export function success<T, E = never>(value: T): Result<T, E> {
 export function failure<T = never, E = string>(
   code: E,
   message: string,
-  details?: Record<string, unknown>
+  details?: Record<string, unknown>,
 ): Result<T, E> {
   return new Failure(code, message, details);
 }

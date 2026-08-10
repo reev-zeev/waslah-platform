@@ -3,8 +3,8 @@
  * الفوترة الإلكترونية المطابقة لضريبة القيمة المضافة + التجديد التلقائي
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
 import { Invoice } from "@waslah/domain/financial/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export const VAT_RATE = 0.15; // ضريبة القيمة المضافة السعودية 15%
 
@@ -23,7 +23,9 @@ export interface InvoiceRepository {
   getInvoice(id: string): Promise<{ id: string; invoiceNumber: string; total: number; status: string } | null>;
   markPaid(id: string, gateway: string, reference: string): Promise<void>;
   getDueInvoices(date: Date): Promise<Array<{ id: string; payerId: string; payerType: string; total: number }>>;
-  getSubscription(id: string): Promise<{ id: string; plan: string; priceSar: number; autoRenew: boolean; endsAt: Date } | null>;
+  getSubscription(
+    id: string,
+  ): Promise<{ id: string; plan: string; priceSar: number; autoRenew: boolean; endsAt: Date } | null>;
   renewSubscription(id: string, months: number): Promise<void>;
   expireSubscription(id: string): Promise<void>;
 }
@@ -40,13 +42,15 @@ export class InvoiceService {
     priceSar: number;
     months: number;
   }): Promise<Result<{ invoiceId: string; invoiceNumber: string; total: number }>> {
-    const items = [{
-      description: `اشتراك ${params.planName} — ${params.months} شهر`,
-      quantity: params.months,
-      unitPrice: params.priceSar,
-      amount: params.priceSar * params.months,
-      vatRate: VAT_RATE,
-    }];
+    const items = [
+      {
+        description: `اشتراك ${params.planName} — ${params.months} شهر`,
+        quantity: params.months,
+        unitPrice: params.priceSar,
+        amount: params.priceSar * params.months,
+        vatRate: VAT_RATE,
+      },
+    ];
 
     const totals = Invoice.computeTotals(items, VAT_RATE);
     const dueDate = new Date();

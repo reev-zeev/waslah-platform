@@ -3,7 +3,7 @@
  * تسجيل سائق جديد مع KYC
  */
 
-import { success, failure, type Result } from "@waslah/shared/result/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface RegisterDriverInput {
   telegramId: number;
@@ -37,7 +37,7 @@ export interface DriverRegistrationRepository {
 
 export async function registerDriver(
   input: RegisterDriverInput,
-  deps: { repo: DriverRegistrationRepository }
+  deps: { repo: DriverRegistrationRepository },
 ): Promise<Result<RegisterDriverOutput>> {
   // Validate required fields
   if (!input.fullName?.trim()) return failure("missing_name", "يرجى إدخال الاسم الكامل");
