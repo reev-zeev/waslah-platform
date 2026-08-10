@@ -1,0 +1,14 @@
+{
+  "name": "@waslah/domain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./*": "./*/index.ts"
+  },
+  "dependencies": {
+    "@waslah/shared": "workspace:*"
+  }
+}
