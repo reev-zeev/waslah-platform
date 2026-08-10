@@ -5,8 +5,8 @@
  * subscription explicitly covers that service. Transport handlers must not duplicate this rule.
  */
 
-import { failure, success, type Result } from "@waslah/shared/result/index.js";
-import { Subscription, type SubscriptionData, type DriverServiceType } from "@waslah/domain/subscription/index.js";
+import { type DriverServiceType, Subscription, type SubscriptionData } from "@waslah/domain/subscription/index.js";
+import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface DriverSubscriptionRepository {
   getActiveBySubscriber(subscriberId: string, subscriberType: "driver"): Promise<SubscriptionData | null>;
@@ -26,9 +26,7 @@ export async function assertDriverCanReceiveService(
   if (!subscription.coversService(serviceType)) {
     return failure(
       "service_not_covered",
-      serviceType === "delivery"
-        ? "اشتراكك الحالي لا يشمل خدمة التوصيل"
-        : "اشتراكك الحالي لا يشمل خدمة المشاوير",
+      serviceType === "delivery" ? "اشتراكك الحالي لا يشمل خدمة التوصيل" : "اشتراكك الحالي لا يشمل خدمة المشاوير",
     );
   }
 

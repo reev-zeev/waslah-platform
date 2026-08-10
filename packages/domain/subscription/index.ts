@@ -93,7 +93,7 @@ export class Subscription extends AggregateRoot<string> {
     return false;
   }
 
-  renew(months: number = 1): void {
+  renew(months = 1): void {
     if (!Number.isInteger(months) || months <= 0) throw new Error("Invalid renewal period");
     const newEnd = new Date(this.data.endsAt);
     newEnd.setMonth(newEnd.getMonth() + months);

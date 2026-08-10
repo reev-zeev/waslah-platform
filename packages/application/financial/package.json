@@ -1,0 +1,21 @@
+{
+  "name": "@waslah/application-financial",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./wallet-service": "./wallet-service.ts",
+    "./payment-service": "./payment-service.ts",
+    "./invoice-service": "./invoice-service.ts",
+    "./subscription-service": "./subscription-service.ts",
+    "./payment-safety": "./payment-safety.ts",
+    "./reporting-service": "./reporting-service.ts"
+  },
+  "dependencies": {
+    "@waslah/shared": "workspace:*",
+    "@waslah/domain": "workspace:*",
+    "@waslah/infrastructure": "workspace:*"
+  }
+}
