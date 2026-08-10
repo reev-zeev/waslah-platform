@@ -1,0 +1,21 @@
+{
+  "name": "@waslah/application",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./*": "./*/index.ts",
+    "./dispatch/*": "./dispatch/*.ts",
+    "./driver/*": "./driver/*.ts",
+    "./financial/*": "./financial/*.ts",
+    "./ride/*": "./ride/*.ts",
+    "./settings/*": "./settings/*.ts"
+  },
+  "dependencies": {
+    "@waslah/shared": "workspace:*",
+    "@waslah/domain": "workspace:*",
+    "@waslah/infrastructure": "workspace:*"
+  }
+}
