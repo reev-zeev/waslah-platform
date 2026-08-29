@@ -3,15 +3,33 @@
  * للمدراء التنفيذيين: مؤشرات أداء، تقارير مالية، قرارات استراتيجية
  */
 
+import type { BroadcastAudience, BroadcastService } from "@waslah/application/broadcast/index.js";
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram/index.js";
+
+interface BroadcastSession {
+  stage: "audience" | "scope" | "city_choice" | "awaiting_text" | "confirm";
+  audience?: BroadcastAudience;
+  city?: string | null;
+  message?: string;
+}
+
+export interface AdminBroadcastDeps {
+  drivers: BroadcastService;
+  riders: BroadcastService;
+  /** جلب قائمة المدن (اختياري — إن غاب يُعرض خيار المدينة لكل المدن فقط). */
+  listCities?: () => Promise<Array<{ city: string; usersCount: number }>>;
+}
 
 export class AdminBot {
   private bot: TelegramBot;
   private adminIds: number[];
+  private broadcast?: AdminBroadcastDeps;
+  private sessions = new Map<number, BroadcastSession>();
 
-  constructor(token: string, adminIds: number[]) {
+  constructor(token: string, adminIds: number[], broadcast?: AdminBroadcastDeps) {
     this.bot = new TelegramBot(token);
     this.adminIds = adminIds;
+    this.broadcast = broadcast;
   }
 
   getMainMenu() {
@@ -20,13 +38,14 @@ export class AdminBot {
       ["🚗 السائقون", "👥 العملاء"],
       ["🏪 المتاجر", "📋 الطلبات"],
       ["⚙️ إدارة النظام", "📈 التقارير"],
+      ["📢 إرسال إعلان"],
     ]);
   }
 
   async handleStart(chatId: number) {
     await this.bot.sendMessage({
       chatId,
-      text: "👑 <b>مرحباً بك في لوحة الإدارة العليا</b>\n\nمرحباً بالمدير 👋\nمن هنا تدير المنصة بالكامل.",
+      text: "👑 <b>مرحباً بك في لوحة الإدارة العليا</b>\n\nمرحباً بالمدير 👋\nمن هنا تدير المنصة بالكامل.\n\n📢 <b>إرسال إعلان:</b> بثّ رسالة جماعية للسائقين أو العملاء، لمدينة محددة أو لكل المدن.",
       replyMarkup: this.getMainMenu(),
     });
   }
@@ -229,18 +248,200 @@ export class AdminBot {
     });
   }
 
-  async handleBroadcastMessage(chatId: number) {
+  // ============================================================
+  // البث الجماعي (Broadcast) — محادثة مراحل
+  // ============================================================
+
+  /** هل المحادثة في مرحلة انتظار نصّ الرسالة؟ (يستخدمه موجّه الإدارة) */
+  isAwaitingBroadcastText(chatId: number): boolean {
+    return this.sessions.get(chatId)?.stage === "awaiting_text";
+  }
+
+  /** بدء مسار البث: اختيار الفئة. */
+  async handleBroadcastMenu(chatId: number) {
+    if (!this.broadcast) {
+      await this.bot.sendMessage({
+        chatId,
+        text: "📢 البث الجماعي غير مُهيّأ حالياً. تأكّد من ربط خدمة البث.",
+      });
+      return;
+    }
+    this.sessions.set(chatId, { stage: "audience" });
     await this.bot.sendMessage({
       chatId,
-      text: "📢 <b>إرسال رسالة جماعية</b>\n\nاختر الفئة المستهدفة:",
+      text: "📢 <b>إرسال إعلان جماعي</b>\n\nاختر الفئة المستهدفة:",
       replyMarkup: inlineKeyboard([
-        [{ text: "👥 جميع المستخدمين", callbackData: "admin_broadcast_all" }],
-        [{ text: "🚗 جميع السائقين", callbackData: "admin_broadcast_drivers" }],
-        [{ text: "🏪 جميع التجار", callbackData: "admin_broadcast_merchants" }],
-        [{ text: "🏢 المؤسسات", callbackData: "admin_broadcast_enterprises" }],
-        [{ text: "📍 حسب المدينة", callbackData: "admin_broadcast_city" }],
-        [{ text: "🔙 العودة", callbackData: "admin_back" }],
+        [{ text: "🚗 السائقون", callbackData: "bc_aud:drivers" }],
+        [{ text: "👥 العملاء", callbackData: "bc_aud:riders" }],
+        [{ text: "❌ إلغاء", callbackData: "bc_cancel" }],
       ]),
+    });
+  }
+
+  /** توجيه ضغطات أزرار البث (bc_*). يعيد true إن جرت المعالجة. */
+  async handleBroadcastCallback(chatId: number, data: string, actorId?: number): Promise<boolean> {
+    if (!data.startsWith("bc_")) return false;
+    if (!this.broadcast) return true; // لا شيء للمعالجة
+
+    if (data === "bc_cancel") {
+      this.sessions.delete(chatId);
+      await this.bot.sendMessage({ chatId, text: "❌ تم إلغاء الإعلان." });
+      return true;
+    }
+
+    if (data.startsWith("bc_aud:")) {
+      const audience = data.slice(7) as BroadcastAudience;
+      this.sessions.set(chatId, { stage: "scope", audience });
+      await this.bot.sendMessage({
+        chatId,
+        text: `📍 <b>نطاق الإرسال</b>\n\nالفئة: ${audience === "drivers" ? "🚗 السائقون" : "👥 العملاء"}\n\nاختر النطاق:`,
+        replyMarkup: inlineKeyboard([
+          [{ text: "🌍 كل المدن", callbackData: "bc_scope:all" }],
+          [{ text: "📍 مدينة محددة", callbackData: "bc_scope:city" }],
+          [{ text: "🔙 رجوع", callbackData: "bc_back_aud" }],
+        ]),
+      });
+      return true;
+    }
+
+    if (data === "bc_back_aud") {
+      return this.handleBroadcastMenu(chatId).then(() => true);
+    }
+
+    if (data === "bc_scope:all") {
+      const s = this.sessions.get(chatId);
+      if (s) {
+        s.city = null;
+        s.stage = "awaiting_text";
+      }
+      await this.promptForText(chatId, null);
+      return true;
+    }
+
+    if (data === "bc_scope:city") {
+      const s = this.sessions.get(chatId);
+      if (s) s.stage = "city_choice";
+      await this.showCityList(chatId);
+      return true;
+    }
+
+    if (data.startsWith("bc_city:")) {
+      const city = data.slice(8);
+      const s = this.sessions.get(chatId);
+      if (s) {
+        s.city = city;
+        s.stage = "awaiting_text";
+      }
+      await this.promptForText(chatId, city);
+      return true;
+    }
+
+    if (data === "bc_confirm") {
+      await this.executeBroadcast(chatId, actorId);
+      return true;
+    }
+
+    return true;
+  }
+
+  private async promptForText(chatId: number, city: string | null) {
+    const scope = city ? `مدينة <b>${city}</b>` : "<b>كل المدن</b>";
+    await this.bot.sendMessage({
+      chatId,
+      text: `✍️ أرسل الآن <b>نصّ الإعلان</b>\n\nالنطاق: ${scope}\n\nاكتب الرسالة كما تريد أن تصلك للمستلمين (تدعم الرموز والإيموجي).`,
+    });
+  }
+
+  private async showCityList(chatId: number) {
+    const rows: Array<Array<{ text: string; callbackData?: string }>> = [];
+    let cities: Array<{ city: string; usersCount: number }> = [];
+    if (this.broadcast?.listCities) {
+      try {
+        cities = await this.broadcast.listCities();
+      } catch {
+        cities = [];
+      }
+    }
+    if (cities.length === 0) {
+      await this.bot.sendMessage({
+        chatId,
+        text: "📍 لا توجد مدن مُهيّأة بالبيانات بعد. استخدم <b>كل المدن</b>.",
+        replyMarkup: inlineKeyboard([
+          [{ text: "🌍 كل المدن", callbackData: "bc_scope:all" }],
+          [{ text: "🔙 رجوع", callbackData: "bc_back_aud" }],
+        ]),
+      });
+      return;
+    }
+    for (const c of cities.slice(0, 16)) {
+      rows.push([{ text: `📍 ${c.city} (${c.usersCount})`, callbackData: `bc_city:${c.city}` }]);
+    }
+    rows.push([{ text: "🔙 رجوع", callbackData: "bc_back_aud" }]);
+    await this.bot.sendMessage({
+      chatId,
+      text: "📍 اختر المدينة:",
+      replyMarkup: inlineKeyboard(rows),
+    });
+  }
+
+  /** استقبال نص الرسالة عند مرحلة awaiting_text. */
+  async handleBroadcastText(chatId: number, text: string) {
+    const s = this.sessions.get(chatId);
+    if (!s || s.stage !== "awaiting_text") return;
+    const trimmed = text.trim();
+    if (!trimmed) {
+      await this.bot.sendMessage({ chatId, text: "⚠️ النص فارغ. أرسل نص الإعلان أو اضغط إلغاء." });
+      return;
+    }
+    s.message = trimmed;
+    s.stage = "confirm";
+    const scope = s.city ? `مدينة <b>${s.city}</b>` : "<b>كل المدن</b>";
+    const aud = s.audience === "drivers" ? "🚗 السائقون" : "👥 العملاء";
+    await this.bot.sendMessage({
+      chatId,
+      text: `🔎 <b>مراجعة الإعلان</b>\n\nالفئة: ${aud}\nالنطاق: ${scope}\n\n<b>النص:</b>\n${trimmed}\n\nهل تريد الإرسال الآن؟`,
+      replyMarkup: inlineKeyboard([
+        [{ text: "✅ إرسال الآن", callbackData: "bc_confirm" }],
+        [{ text: "❌ إلغاء", callbackData: "bc_cancel" }],
+      ]),
+    });
+  }
+
+  private async executeBroadcast(chatId: number, actorId?: number) {
+    const s = this.sessions.get(chatId);
+    if (!s || !s.audience || !s.message) {
+      await this.bot.sendMessage({ chatId, text: "⚠️ جلسة البث غير مكتملة. ابدأ من جديد." });
+      this.sessions.delete(chatId);
+      return;
+    }
+    if (!this.broadcast) {
+      await this.bot.sendMessage({ chatId, text: "⚠️ خدمة البث غير متاحة حالياً." });
+      this.sessions.delete(chatId);
+      return;
+    }
+    const svc = s.audience === "drivers" ? this.broadcast.drivers : this.broadcast.riders;
+    await this.bot.sendChatAction(chatId, "typing");
+    const res = await svc.send({
+      actorTelegramId: actorId ?? chatId,
+      audience: s.audience,
+      city: s.city ?? null,
+      message: s.message,
+    });
+    this.sessions.delete(chatId);
+    if (!res.ok) {
+      await this.bot.sendMessage({ chatId, text: `❌ تعذّر الإرسال: ${res.error.message}` });
+      return;
+    }
+    const v = res.value;
+    await this.bot.sendMessage({
+      chatId,
+      text: [
+        "✅ <b>تم إرسال الإعلان</b>",
+        "",
+        `👥 المستلمون: ${v.totalRecipients}`,
+        `✅ وصل: ${v.delivered}`,
+        `❌ فشل: ${v.failed}`,
+      ].join("\n"),
     });
   }
 

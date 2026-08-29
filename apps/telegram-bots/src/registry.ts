@@ -3,7 +3,8 @@
  * يسجل ويصدر جميع البوتات الـ 14
  */
 
-import { AdminBot } from "./admin/bot.js";
+import { buildBroadcastService } from "../../api-server/src/lib/broadcast-container.js";
+import { AdminBot, type AdminBroadcastDeps } from "./admin/bot.js";
 import { AnalyticsBot } from "./analytics/bot.js";
 import { DelegateBot } from "./delegate/bot.js";
 import { DispatcherBot } from "./dispatcher/bot.js";
@@ -61,8 +62,23 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
     await fleetBot.handleUpdate(update);
   });
 
-  // 6. 🤖 بوت الإدارة العليا (Admin Bot)
-  const adminBot = new AdminBot(process.env.TELEGRAM_ADMIN_BOT_TOKEN || "", adminIds);
+  // 6. 🤖 بوت الإدارة العليا (Admin Bot) — مع خدمة البث الجماعي
+  let broadcastDeps: AdminBroadcastDeps | undefined;
+  try {
+    // يُبنى فقط إذا كانت Supabase مهيّأة؛ وإلّا يعمل بوت الإدارة بلا بث.
+    const bs = buildBroadcastService(driverBot.telegram, riderBot.telegram);
+    // اربط تفضيل البث (الانسحاب/الاستئناف) لبوتَي السائق والراكب
+    driverBot.attachBroadcastOptIn((id, optIn) => bs.repo.setOptIn(id, optIn));
+    riderBot.attachBroadcastOptIn((id, optIn) => bs.repo.setOptIn(id, optIn));
+    broadcastDeps = {
+      drivers: bs.drivers,
+      riders: bs.riders,
+      listCities: () => bs.repo.listCities(),
+    };
+  } catch (e) {
+    console.warn("[registry] broadcast service unavailable:", (e as Error).message);
+  }
+  const adminBot = new AdminBot(process.env.TELEGRAM_ADMIN_BOT_TOKEN || "", adminIds, broadcastDeps);
   server.registerBot("admin", process.env.TELEGRAM_ADMIN_BOT_TOKEN || "", async (update: any) => {
     await handleAdminUpdate(adminBot, fin, update);
   });
@@ -143,13 +159,32 @@ export function createBotRegistry(hmacSecret: string, adminIds: number[], financ
  * عند غياب البيانات المالية أو وجود خطأ، تُرسل رسالة فشل أنيقة.
  */
 async function handleAdminUpdate(adminBot: AdminBot, fin: BotsFinancialAdapter | null, update: any): Promise<void> {
-  if (!fin) return;
-  const chatId = update?.message?.chat?.id ?? update?.callback_query?.from?.id;
+  const msg = update?.message;
+  const cb = update?.callback_query;
+  const chatId = msg?.chat?.id ?? cb?.message?.chat?.id ?? update?.callback_query?.from?.id;
   if (!chatId) return;
 
-  try {
-    const text = update?.message?.text ?? update?.callback_query?.data ?? "";
+  // ضغطات أزرار البث (bc_*) تُعالَج أولًا وقبل المسارات الأخرى
+  if (cb?.data?.startsWith("bc_")) {
+    await adminBot.handleBroadcastCallback(Number(chatId), cb.data, cb.from?.id);
+    return;
+  }
 
+  // نص حرّ أثناء مرحلة انتظار نصّ الإعلان
+  if (msg?.text && adminBot.isAwaitingBroadcastText(Number(chatId))) {
+    await adminBot.handleBroadcastText(Number(chatId), msg.text);
+    return;
+  }
+
+  const text = msg?.text ?? cb?.data ?? "";
+
+  // مسارات لا تحتاج البيانات المالية
+  if (text === "/start") return adminBot.handleStart(chatId);
+  if (text.includes("📢") || text === "📢 إرسال إعلان") return adminBot.handleBroadcastMenu(chatId);
+
+  if (!fin) return;
+
+  try {
     // تقرير المدفوعات
     if (text.includes("المدفوعات") || text === "admin_refresh_payments" || text.includes("admin_report_payments")) {
       const res = await fin.reportingService?.paymentsReport();
@@ -169,8 +204,6 @@ async function handleAdminUpdate(adminBot: AdminBot, fin: BotsFinancialAdapter |
       return;
     }
 
-    // القوائم الثابتة
-    if (text === "/start") return adminBot.handleStart(chatId);
     if (text.includes("إدارة الاشتراكات") || text.includes("الاشتراكات والباقات"))
       return adminBot.handleSubscriptionManagement(chatId);
   } catch (error) {
