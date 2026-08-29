@@ -142,6 +142,20 @@ export class TelegramBot {
     }
   }
 
+  /** إظهار حالة «يكتب الآن…» أو حالة أخرى أثناء الانتظار */
+  async sendChatAction(
+    chatId: number | string,
+    action: "typing" | "upload_photo" | "find_location" = "typing",
+  ): Promise<boolean> {
+    try {
+      await this.bot.api.sendChatAction(chatId, action);
+      return true;
+    } catch (e) {
+      // حالة عرضية لا تستدعي الفشل
+      return false;
+    }
+  }
+
   /** الرد على استعلام زر (callback query) */
   async answerCallbackQuery(callbackQueryId: string, text?: string, showAlert = false): Promise<boolean> {
     try {
