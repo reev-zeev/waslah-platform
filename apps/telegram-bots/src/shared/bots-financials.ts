@@ -18,7 +18,9 @@ import type {
   SubscriptionService,
 } from "@waslah/application/financial/subscription-service.js";
 import type { WalletService } from "@waslah/application/financial/wallet-service.js";
+import type { SettingsCache } from "@waslah/application/settings/index.js";
 import type { SubscriptionPlan } from "@waslah/domain/subscription/index.js";
+import { getPlanPrice } from "@waslah/domain/subscription/index.js";
 import { type Result, failure, success } from "@waslah/shared/result/index.js";
 
 export interface BotsFinancials {
@@ -27,6 +29,7 @@ export interface BotsFinancials {
   invoiceService: InvoiceService;
   paymentService?: PaymentService;
   reportingService?: ReportingService;
+  settingsService?: SettingsCache;
 }
 
 export type RidePaymentMethod = "cash" | "wallet" | "card" | "stcpay";
@@ -51,6 +54,34 @@ export class BotsFinancialAdapter {
   /** الوصول لخدمة التقارير (للبوتات الإدارية والتحليلات) */
   get reportingService(): ReportingService | undefined {
     return this.system.reportingService;
+  }
+
+  /** سعر الباقة من إعدادات المنصة (محمّلة عند الإقلاع) أو الافتراضي. */
+  getPlanPrice(plan: SubscriptionPlan): number {
+    // getPlanPrice يُقرأ من overrides المحمّلة من platform_settings
+    return getPlanPrice(plan);
+  }
+
+  /** مدة التجربة المجانية بالأشهر (من platform_settings، افتراضياً 1). */
+  async getTrialMonths(): Promise<number> {
+    const s = this.system.settingsService;
+    if (s) return s.getNumber("subscription.trial_months", 1);
+    return 1;
+  }
+
+  /** الاشتراك النشط الحالي لمشترك (لعرض الحالة في البوت). */
+  async getActiveSubscription(subscriberId: string, subscriberType: SubscriberType) {
+    return this.system.subscriptionService.getActive(subscriberId, subscriberType);
+  }
+
+  /** بدء تجربة مجانية (شهر افتراضياً). ذريّ: لا يكرّر إن وُجد نشط. */
+  async startTrial(params: {
+    subscriberId: string;
+    subscriberType: SubscriberType;
+    trialMonths: number;
+    trialService?: "ride" | "delivery";
+  }) {
+    return this.system.subscriptionService.startTrial(params);
   }
 
   /** رصيد المحفظة */

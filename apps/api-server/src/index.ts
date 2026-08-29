@@ -34,6 +34,7 @@ export async function bootstrapFinancials(): Promise<BotsFinancials> {
     invoiceService: financial.invoiceService,
     paymentService: financial.paymentService,
     reportingService: financial.reportingService,
+    settingsService: financial.settingsService,
   };
 }
 

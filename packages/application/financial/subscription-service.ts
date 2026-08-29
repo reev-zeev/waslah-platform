@@ -108,6 +108,45 @@ export class SubscriptionService {
   ) {}
 
   // ============================================================
+  // Read active subscription (for bot status display)
+  // ============================================================
+  async getActive(subscriberId: string, subscriberType: SubscriberType) {
+    return this.repo.getActiveBySubscriber(subscriberId, subscriberType);
+  }
+
+  // ============================================================
+  // Start a free trial (no payment) — one active subscription per subscriber
+  // ============================================================
+  async startTrial(params: {
+    subscriberId: string;
+    subscriberType: SubscriberType;
+    trialMonths: number;
+    trialService?: "ride" | "delivery";
+  }): Promise<Result<{ id: string; trialEndsAt: Date; alreadyActive: boolean }>> {
+    // لا يُسمح بأكثر من اشتراك نشط واحد
+    const existing = await this.repo.getActiveBySubscriber(params.subscriberId, params.subscriberType);
+    if (existing) {
+      return success({ id: existing.id, trialEndsAt: existing.endsAt, alreadyActive: true });
+    }
+
+    const trialEndsAt = new Date();
+    trialEndsAt.setMonth(trialEndsAt.getMonth() + Math.max(1, params.trialMonths));
+
+    const sub = await this.repo.createSubscription({
+      subscriberId: params.subscriberId,
+      subscriberType: params.subscriberType,
+      plan: "trial",
+      priceSar: 0,
+      billingCycle: "monthly",
+      autoRenew: false,
+      trialEndsAt,
+    });
+    // فعّل فوراً (التجربة لا تحتاج دفعاً)
+    await this.repo.activate(sub.id, trialEndsAt);
+    return success({ id: sub.id, trialEndsAt, alreadyActive: false });
+  }
+
+  // ============================================================
   // Purchase a new subscription
   // ============================================================
   async purchase(params: {
