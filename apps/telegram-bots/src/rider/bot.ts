@@ -4,17 +4,29 @@
  */
 
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
+import { waitMessage } from "@waslah/infrastructure/telegram/waiting-messages.js";
 import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class RiderBot {
   private bot: TelegramBot;
   private apiUrl: string;
   private financials?: BotsFinancialAdapter;
+  private setBroadcastOptIn?: (telegramId: number, optIn: boolean) => Promise<boolean>;
 
   constructor(token: string, apiUrl: string, financials?: BotsFinancialAdapter) {
     this.bot = new TelegramBot(token);
     this.apiUrl = apiUrl;
     this.financials = financials;
+  }
+
+  /** ربط دالة تفضيل البث (الانسحاب/الاستئناف) من حاوية البث. */
+  attachBroadcastOptIn(fn: (telegramId: number, optIn: boolean) => Promise<boolean>) {
+    this.setBroadcastOptIn = fn;
+  }
+
+  /** الوصول إلى عميل تيليجرام (للبث الجماعي من بوت العميل). */
+  get telegram(): TelegramBot {
+    return this.bot;
   }
 
   async handleUpdate(update: any): Promise<void> {
@@ -48,6 +60,8 @@ export class RiderBot {
         await this.handleWalletTopUp(chatId, telegramId);
       } else if (data.startsWith("wallet_topup:")) {
         await this.handleWalletTopUpGateway(chatId, telegramId, data.slice(13));
+      } else if (data === "notif_opt_out" || data === "notif_opt_in") {
+        await this.handleNotifPref(chatId, telegramId, data === "notif_opt_in");
       }
       return;
     }
@@ -65,19 +79,33 @@ export class RiderBot {
       await this.showSupport(chatId);
     } else if (text === "📍 مشاركة موقعي") {
       await this.requestLocation(chatId);
-    } else if (text === "ℹ️ المساعدة") {
+    } else if (text === "ℹ️ كيف يعمل البوت" || text === "ℹ️ المساعدة") {
       await this.showHelp(chatId);
-    } else if (text === "💰 محفظتي") {
-      await this.showWalletMenu(chatId, telegramId);
+    } else if (text === "🔔 الإشعارات") {
+      await this.showNotificationPrefs(chatId, telegramId);
     }
   }
 
   private async showWelcome(chatId: number, telegramId: number): Promise<void> {
-    const kb = replyKeyboard([["🚖 طلب مشوار"], ["📜 رحلاتي", "💰 محفظتي"], ["🛟 الدعم الفني"]]);
+    const kb = replyKeyboard([
+      ["🚖 طلب مشوار"],
+      ["📜 رحلاتي", "📍 مشاركة موقعي"],
+      ["🔔 الإشعارات", "🛟 الدعم الفني"],
+      ["ℹ️ كيف يعمل البوت"],
+    ]);
 
     await this.bot.sendMessage({
       chatId,
-      text: "👋 أهلاً بك في <b>وُصلة</b> 🚀\n\nمنصة التنقل الذكية الأولى في الخليج.\n\n✅ مشاوير · توصيل · شحن\n✅ 0% عمولة للسائقين\n✅ اشتراك شهري ثابت\n✅ دفع آمن عبر سداد/مدى/STC Pay",
+      text: [
+        "👋 أهلاً بك في <b>وُصلة</b> 🚀",
+        "",
+        "🚖 اطلب مشواراً أو توصيلاً في ثوانٍ.",
+        "🚗 سائقون قريبون ومرخّصون يصلونك بسرعة.",
+        "💳 ادفع نقداً أو ببطاقة أو STC Pay.",
+        "🛟 دعم على مدار الساعة.",
+        "",
+        "📌 اضغط <b>طلب مشوار</b> لبدء أول رحلة، أو <b>كيف يعمل البوت</b> للتفاصيل.",
+      ].join("\n"),
       replyMarkup: kb,
     });
   }
@@ -208,7 +236,8 @@ export class RiderBot {
       return;
     }
 
-    text += "📦 في انتظار تعيين السائق...";
+    text += waitMessage("searching_driver", chatId);
+    await this.bot.sendChatAction(chatId, "typing");
     await this.bot.sendMessage({ chatId, text });
   }
 
@@ -318,7 +347,46 @@ export class RiderBot {
   private async showHelp(chatId: number): Promise<void> {
     await this.bot.sendMessage({
       chatId,
-      text: "ℹ️ <b>مساعدة وُصلة</b>\n\n🚖 <b>طلب مشوار:</b>\nاختر الخدمة، حدد الموقع والوجهة، وانتظر السائق.\n\n💰 <b>الدفع:</b>\nنقداً، بطاقة، محفظة، STC Pay، Apple Pay.\n\n⭐ <b>التقييم:</b>\nبعد كل رحلة، قيّم السائق.\n\n🆘 <b>طوارئ:</b>\nاضغط زر SOS أثناء الرحلة.\n\n📞 <b>الدعم:</b>\nراسل @waslah_support",
+      text: [
+        "ℹ️ <b>كيف يعمل بوت العميل؟</b>",
+        "",
+        "1️⃣ اضغط <b>طلب مشوار</b> واختر الخدمة (مشوار/توصيل).",
+        "2️⃣ اختر طريقة الدفع (نقداً، بطاقة، STC Pay).",
+        "3️⃣ شارك موقعك والوجهة، وأكّد الطلب.",
+        "4️⃣ نبحث عن أقرب سائق متاح ونرسل لك التفاصيل.",
+        "5️⃣ بعد الرحلة، قيّم السائق لتحسين الخدمة.",
+        "",
+        "🆘 <b>طوارئ:</b> اضغط زر SOS أثناء الرحلة.",
+        "📞 <b>الدعم:</b> راسل @waslah_support",
+      ].join("\n"),
+    });
+  }
+
+  /** تفضيلات الإشعارات (الانسحاب من البث الجماعي). */
+  private async showNotificationPrefs(chatId: number, telegramId: number): Promise<void> {
+    await this.bot.sendMessage({
+      chatId,
+      text: "🔔 <b>إعدادات الإشعارات</b>\n\nيمكنك إيقاف الإعلانات الجماعية من الإدارة دون التأثير على رحلاتك وتحديثاتها.",
+      replyMarkup: inlineKeyboard([
+        [{ text: "🔕 إيقاف الإعلانات الجماعية", callbackData: "notif_opt_out" }],
+        [{ text: "🔔 استئناف الإعلانات الجماعية", callbackData: "notif_opt_in" }],
+      ]),
+    });
+  }
+
+  private async handleNotifPref(chatId: number, telegramId: number, optIn: boolean): Promise<void> {
+    if (!this.setBroadcastOptIn) {
+      await this.bot.sendMessage({ chatId, text: "🔔 تفضيلات الإشعارات غير متاحة حالياً." });
+      return;
+    }
+    const ok = await this.setBroadcastOptIn(telegramId, optIn);
+    await this.bot.sendMessage({
+      chatId,
+      text: ok
+        ? optIn
+          ? "🔔 تم استئناف استلام الإعلانات الجماعية."
+          : "🔕 تم إيقاف الإعلانات الجماعية. ستظل تستلم تحديثات رحلاتك."
+        : "⚠️ تعذّر تحديث التفضيل. حاول لاحقاً.",
     });
   }
 

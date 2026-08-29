@@ -3,18 +3,31 @@
  * بوت السائق لإدارة الرحلات والمحفظة والاشتراك
  */
 
+import { getPlanPrice } from "@waslah/domain/subscription/index.js";
 import { TelegramBot, inlineKeyboard, replyKeyboard } from "@waslah/infrastructure/telegram";
+import { waitMessage } from "@waslah/infrastructure/telegram/waiting-messages.js";
 import type { BotsFinancialAdapter } from "../shared/bots-financials.js";
 
 export class DriverBot {
   private bot: TelegramBot;
   private apiUrl: string;
   private financials?: BotsFinancialAdapter;
+  private setBroadcastOptIn?: (telegramId: number, optIn: boolean) => Promise<boolean>;
 
   constructor(token: string, apiUrl: string, financials?: BotsFinancialAdapter) {
     this.bot = new TelegramBot(token);
     this.apiUrl = apiUrl;
     this.financials = financials;
+  }
+
+  /** ربط دالة تفضيل البث (من حاوية البث). */
+  attachBroadcastOptIn(fn: (telegramId: number, optIn: boolean) => Promise<boolean>) {
+    this.setBroadcastOptIn = fn;
+  }
+
+  /** الوصول إلى عميل تيليجرام (للبث الجماعي من بوت السائق). */
+  get telegram(): TelegramBot {
+    return this.bot;
   }
 
   async handleUpdate(update: any): Promise<void> {
@@ -49,9 +62,15 @@ export class DriverBot {
       } else if (data.startsWith("topup_gateway:")) {
         await this.handleTopUp(chatId, telegramId, data.slice(14));
       } else if (data.startsWith("sub:")) {
-        await this.handleSubscriptionChoose(chatId, telegramId, data.slice(4));
+        if (data === "sub:trial") {
+          await this.activateTrial(chatId, telegramId);
+        } else {
+          await this.handleSubscriptionChoose(chatId, telegramId, data.slice(4));
+        }
       } else if (data.startsWith("pay_gateway:")) {
         await this.handlePaymentGateway(chatId, telegramId, data.slice(12));
+      } else if (data === "notif_opt_out" || data === "notif_opt_in") {
+        await this.handleNotifPref(chatId, telegramId, data === "notif_opt_in");
       }
       return;
     }
@@ -63,27 +82,59 @@ export class DriverBot {
     } else if (text === "🚗 تسجيل/تحديث بياناتي") {
       await this.startRegistration(chatId);
     } else if (text === "💳 الاشتراك") {
-      await this.showSubscription(chatId);
+      await this.showSubscription(chatId, telegramId);
     } else if (text === "📊 أرباحي") {
       await this.showEarnings(chatId, telegramId);
-    } else if (text === "📍 تحديث موقعي") {
+    } else if (text === "📍 توفّر وموقعي") {
       await this.requestLocation(chatId);
-    } else if (text === "💰 محفظتي") {
-      await this.showWalletMenu(chatId);
+    } else if (text === "ℹ️ كيف يعمل البوت" || text === "❓ مساعدة") {
+      await this.showHelp(chatId);
+    } else if (text === "🎁 تفعيل التجربة المجانية") {
+      await this.activateTrial(chatId, telegramId);
+    } else if (text === "🔔 الإشعارات") {
+      await this.showNotificationPrefs(chatId, telegramId);
     }
   }
 
   private async showWelcome(chatId: number, telegramId: number): Promise<void> {
     const kb = replyKeyboard([
       ["🚗 تسجيل/تحديث بياناتي"],
-      ["💳 الاشتراك", "💰 محفظتي"],
-      ["📊 أرباحي"],
-      ["📍 تحديث موقعي"],
+      ["💳 الاشتراك", "📊 أرباحي"],
+      ["📍 توفّر وموقعي", "🔔 الإشعارات"],
+      ["ℹ️ كيف يعمل البوت", "❓ مساعدة"],
     ]);
+
+    // حالة الاشتراك/التجربة (إن وُجدت)
+    let statusLine = "🎁 جاهز لتفعيل <b>شهر تجربة مجاني</b> عند التسجيل.";
+    if (this.financials) {
+      try {
+        const sub = await this.financials.getActiveSubscription(String(telegramId), "driver");
+        if (sub) {
+          const days = Math.max(0, Math.ceil((sub.endsAt.getTime() - Date.now()) / 86_400_000));
+          const planLabel = sub.plan === "trial" ? "تجربة مجانية" : "اشتراك فعّال";
+          statusLine =
+            days > 0
+              ? `🟢 <b>${planLabel}</b> — متبقّي ${days} يوماً (حتى ${sub.endsAt.toISOString().slice(0, 10)})`
+              : `🔴 انتهت صلاحية ${planLabel}. فعّل اشتراكك لاستقبال الطلبات.`;
+        }
+      } catch {
+        // لا تقطع الترحيب
+      }
+    }
 
     await this.bot.sendMessage({
       chatId,
-      text: "🚗 <b>أهلاً بك في بوت سائق وُصلة</b>\n\n✅ اشتراك شهري ثابت — 0% عمولة\n🚀 استقبل المشاوير والتوصيل\n💰 احتفظ بـ 100% من أرباحك",
+      text: [
+        "🚗 <b>أهلاً بك في بوت سائق وُصلة</b>",
+        "",
+        "✅ اشتراك شهري ثابت — <b>0% عمولة</b>",
+        "🚀 استقبل المشاوير والتوصيلات القريبة",
+        "💰 احتفظ بـ <b>100% من أرباحك</b>",
+        "",
+        statusLine,
+        "",
+        "👋 ابدأ بـ <b>تسجيل بياناتك</b>، ثم فعّل <b>التجربة المجانية</b> من قائمة الاشتراك.",
+      ].join("\n"),
       replyMarkup: kb,
     });
   }
@@ -180,16 +231,82 @@ export class DriverBot {
   // الاشتراك مع الدفع
   // ============================================================
 
-  private async showSubscription(chatId: number): Promise<void> {
+  private async showSubscription(chatId: number, telegramId: number): Promise<void> {
+    const rides = getPlanPrice("rides");
+    const delivery = getPlanPrice("delivery");
+    const combined = getPlanPrice("combined");
+    let trialMonths = 1;
+    if (this.financials) {
+      try {
+        trialMonths = await this.financials.getTrialMonths();
+      } catch {
+        /* افتراضي */
+      }
+    }
     const kb = inlineKeyboard([
-      [{ text: "💳 مشاوير فقط — 250 ريال/شهر", callbackData: "sub:rides" }],
-      [{ text: "📦 توصيل فقط — 250 ريال/شهر", callbackData: "sub:delivery" }],
-      [{ text: "🔄 مزدوج — 400 ريال/شهر", callbackData: "sub:combined" }],
+      [{ text: `🚗 مشاوير فقط — ${rides} ر.س/شهر`, callbackData: "sub:rides" }],
+      [{ text: `📦 توصيل فقط — ${delivery} ر.س/شهر`, callbackData: "sub:delivery" }],
+      [{ text: `🔄 مزدوج — ${combined} ر.س/شهر`, callbackData: "sub:combined" }],
+      [{ text: `🎁 تفعيل التجربة المجانية (${trialMonths} شهر)`, callbackData: "sub:trial" }],
     ]);
     await this.bot.sendMessage({
       chatId,
-      text: "💰 <b>باقات الاشتراك</b>\n\n🚗 <b>مشاوير فقط:</b> 250 ريال/شهر\n📦 <b>توصيل فقط:</b> 250 ريال/شهر\n🔄 <b>مزدوج:</b> 400 ريال/شهر\n🎁 <b>أول شهر مجاني!</b>\n\n<i>اشتراك ثابت — لا عمولات على الطلبات</i>",
+      text: [
+        "💰 <b>باقات الاشتراك</b>",
+        "",
+        `🚗 <b>مشاوير فقط:</b> ${rides} ر.س/شهر`,
+        `📦 <b>توصيل فقط:</b> ${delivery} ر.س/شهر`,
+        `🔄 <b>مزدوج:</b> ${combined} ر.س/شهر`,
+        `🎁 <b>تجربة مجانية:</b> ${trialMonths} شهر كامل`,
+        "",
+        "<i>اشتراك ثابت — لا عمولات على الطلبات. الأسعار قابلة للتعديل من لوحة الإدارة.</i>",
+      ].join("\n"),
       replyMarkup: kb,
+    });
+  }
+
+  /** تفعيل التجربة المجانية (شهر) — ذرّي: لا يكرّر إن وُجد نشط. */
+  private async activateTrial(chatId: number, telegramId: number): Promise<void> {
+    if (!this.financials) {
+      await this.bot.sendMessage({ chatId, text: "🎁 خدمة الاشتراك غير متاحة حالياً." });
+      return;
+    }
+    await this.bot.sendChatAction(chatId, "typing");
+    let trialMonths = 1;
+    try {
+      trialMonths = await this.financials.getTrialMonths();
+    } catch {
+      /* افتراضي */
+    }
+    const res = await this.financials.startTrial({
+      subscriberId: String(telegramId),
+      subscriberType: "driver",
+      trialMonths,
+      trialService: "ride",
+    });
+    if (!res.ok) {
+      await this.bot.sendMessage({ chatId, text: `❌ تعذّر تفعيل التجربة: ${res.error.message}` });
+      return;
+    }
+    const v = res.value;
+    const days = Math.max(0, Math.ceil((v.trialEndsAt.getTime() - Date.now()) / 86_400_000));
+    await this.bot.sendMessage({
+      chatId,
+      text: v.alreadyActive
+        ? `ℹ️ لديك اشتراك نشط بالفعل حتى ${v.trialEndsAt.toISOString().slice(0, 10)}.`
+        : `🎉 <b>تم تفعيل تجربتك المجانية!</b>\n\n🎁 المدة: ${trialMonths} شهر\n📅 تنتهي في: ${v.trialEndsAt.toISOString().slice(0, 10)} (${days} يوماً)\n\nالآن يمكنك استقبال الطلبات. أرسل موقعك وتحقّق من توفّرك.`,
+    });
+  }
+
+  /** تفضيلات الإشعارات (الانسحاب من البث الجماعي). */
+  private async showNotificationPrefs(chatId: number, telegramId: number): Promise<void> {
+    await this.bot.sendMessage({
+      chatId,
+      text: "🔔 <b>إعدادات الإشعارات</b>\n\nيمكنك تحديد ما تريد استلامه. الإعلانات الجماعية من الإدارة يمكن إيقافها دون التأثير على طلباتك.",
+      replyMarkup: inlineKeyboard([
+        [{ text: "🔕 إيقاف الإعلانات الجماعية", callbackData: "notif_opt_out" }],
+        [{ text: "🔔 استئناف الإعلانات الجماعية", callbackData: "notif_opt_in" }],
+      ]),
     });
   }
 
@@ -240,6 +357,45 @@ export class DriverBot {
     }
   }
 
+  /** معالجة تفضيل الإشعارات (الانسحاب/الاستئناف). */
+  private async handleNotifPref(chatId: number, telegramId: number, optIn: boolean): Promise<void> {
+    if (!this.setBroadcastOptIn) {
+      await this.bot.sendMessage({ chatId, text: "🔔 تفضيلات الإشعارات غير متاحة حالياً." });
+      return;
+    }
+    const ok = await this.setBroadcastOptIn(telegramId, optIn);
+    await this.bot.sendMessage({
+      chatId,
+      text: ok
+        ? optIn
+          ? "🔔 تم استئناف استلام الإعلانات الجماعية."
+          : "🔕 تم إيقاف الإعلانات الجماعية. ستظل تستلم طلباتك والإشعارات الهامة."
+        : "⚠️ تعذّر تحديث التفضيل. حاول لاحقاً.",
+    });
+  }
+
+  /** شرح كيف يعمل البوت وما المتوقع من السائق. */
+  private async showHelp(chatId: number): Promise<void> {
+    await this.bot.sendMessage({
+      chatId,
+      text: [
+        "ℹ️ <b>كيف يعمل بوت السائق؟</b>",
+        "",
+        "1️⃣ <b>سجّل بياناتك</b> (الاسم، الجوال، المدينة، السيارة).",
+        "2️⃣ <b>فعّل التجربة المجانية</b> — شهر كامل مجاناً، تستقبل فيه الطلبات.",
+        "3️⃣ <b>أرسل موقعك</b> وفعّل توفّرك ليصلُك السائقون القريبون.",
+        "4️⃣ عند انتهاء التجربة، <b>اشترك</b> (مشاوير/توصيل/مزدوج) لاستقبال الطلبات.",
+        "",
+        "📌 <b>ما المتوقع منك:</b>",
+        "• تحديث موقعك باستمرار أثناء التوفّر.",
+        "• الردّ السريع على عروض الطلبات.",
+        "• الالتزام بآداب الخدمة وتقييمات العملاء.",
+        "",
+        "🚫 من لم يفعّل اشتراكاً بعد التجربة، يتوقف استقبال الطلبات تلقائياً (بدون عمولة دائمة).",
+      ].join("\n"),
+    });
+  }
+
   private async showEarnings(chatId: number, telegramId: number): Promise<void> {
     await this.bot.sendMessage({
       chatId,
@@ -259,7 +415,7 @@ export class DriverBot {
   private async acceptRide(chatId: number, telegramId: number, rideId: string): Promise<void> {
     await this.bot.sendMessage({
       chatId,
-      text: `✅ <b>تم قبول الرحلة!</b>\n\n📍 توجه إلى موقع الانطلاق.\n🆔 الرحلة: #${rideId.slice(0, 8)}`,
+      text: `✅ <b>تم قبول الرحلة!</b>\n\n${waitMessage("driver_en_route", chatId)}\n🆔 الرحلة: #${rideId.slice(0, 8)}`,
     });
   }
 
